@@ -8,6 +8,11 @@
     { name: 'FROZEN AWAKENING', waves: 3, count: 3, hp: 1, speed: 19 },
     { name: 'CRYSTAL STORM', waves: 4, count: 4, hp: 2, speed: 25 },
     { name: 'FROZEN FORTRESS', waves: 5, count: 5, hp: 3, speed: 29 }
+    // NEW LEVELS
+    { name: 'GLACIER VALLEY', waves: 4, count: 5, hp: 3, speed: 32 },
+    { name: 'FROSTBITE PASS', waves: 5, count: 6, hp: 4, speed: 35 },
+    { name: 'THE FROZEN KINGDOM', waves: 5, count: 7, hp: 5, speed: 38 },
+    { name: 'BLIZZARD MOUNTAIN', waves: 6, count: 8, hp: 6, speed: 42 }
   ];
   const keys = new Set();
   let mode = 'menu', level = 0, wave = 0, lives = 3, score = 0;
@@ -45,7 +50,7 @@
     message(`LEVEL ${level + 1} · WAVE ${wave}/${cfg.waves}`, 2);
   }
   function startBoss() {
-    level = 3; wave = 1; enemies = []; shots = []; hazards = [];
+    level = LEVELS.length; wave = 1; enemies = []; shots = []; hazards = [];
     boss = { x: W / 2, y: 175, hp: 100, maxHp: 100, phase: 0 };
     bossAttack = 2.5; nextWave = -1;
     message('FINAL LEVEL · ICE WOLF', 3);
@@ -128,15 +133,22 @@
     }
     if (mode !== 'playing') return;
     hazards = hazards.filter(h => !h.dead);
-    if (level < 3 && enemies.length === 0) {
-      if (nextWave < 0) nextWave = clock + 1.1;
-      if (clock >= nextWave) {
-        if (wave < LEVELS[level].waves) startWave();
-        else if (level < 2) { level++; wave = 0; lives = Math.min(5, lives + 1); startWave(); }
-        else startBoss();
-      }
+if (level < LEVELS.length && enemies.length === 0) {
+  if (nextWave < 0) nextWave = clock + 1.1;
+
+  if (clock >= nextWave) {
+    if (wave < LEVELS[level].waves) {
+      startWave();
+    } else if (level < LEVELS.length - 1) {
+      level++;
+      wave = 0;
+      lives = Math.min(5, lives + 1);
+      startWave();
+    } else {
+      startBoss();
     }
   }
+}
   function text(t, x, y, size = 20, color = '#fff', align = 'center') {
     g.fillStyle = color; g.font = `bold ${size}px Arial, sans-serif`; g.textAlign = align; g.fillText(t, x, y);
   }
@@ -190,11 +202,13 @@
   function draw() {
     background();
     g.fillStyle = 'rgba(5,12,26,.77)'; g.fillRect(0, 0, W, 66);
-    const lv = level === 3 ? 'BOSS' : `${level + 1}/4`;
+    const lv = level === LEVELS.length
+  ? 'BOSS'
+  : `${level + 1}/${LEVELS.length + 1}`;
     text(`LEVEL ${lv}`, 18, 28, 19, '#c8efff', 'left');
     text(`SCORE ${score}`, W - 18, 28, 19, '#ffc078', 'right');
     text(`LIVES ${'♥'.repeat(Math.max(0, lives))}`, 18, 54, 17, '#ff9695', 'left');
-    if (level < 3 && mode !== 'menu') text(`WAVE ${wave}/${LEVELS[level].waves}`, W - 18, 54, 16, '#d8faff', 'right');
+    if (level < LEVELS.length && mode !== 'menu') text(`WAVE ${wave}/${LEVELS[level].waves}`, W - 18, 54, 16, '#d8faff', 'right');
     for (const e of enemies) {
       crystal(e.x, e.y, e.radius, e.hp === e.maxHp ? '#0089d9' : '#7acef3');
       text(String(e.hp), e.x, e.y + 6, 18);
