@@ -211,157 +211,196 @@
     g.lineTo(x-r*.65, y+r*.68); g.lineTo(x-r*.78, y-r*.25);
     g.closePath(); g.fill(); g.stroke();
   }
-function drawFox() {
-  const x = shrine.x;
-  const y = shrine.y;
+  function drawFox() {
+    const x = shrine.x;
+    const y = shrine.y;
+    const time = performance.now() * 0.008;
 
-  // Shrine foundation
-  g.fillStyle = '#24303b';
-  g.fillRect(x - 78, y + 18, 156, 24);
-
-  g.fillStyle = '#394958';
-  g.fillRect(x - 88, y + 40, 176, 12);
-
-  // Golden foundation trim
-  g.fillStyle = '#d99832';
-  g.fillRect(x - 78, y + 18, 156, 4);
-
-  // Shrine gate pillars
-  g.fillStyle = '#a92d18';
-  g.fillRect(x - 66, y - 62, 16, 82);
-  g.fillRect(x + 50, y - 62, 16, 82);
-
-  // Gold pillar decorations
-  g.fillStyle = '#e8a843';
-  g.fillRect(x - 69, y - 57, 22, 6);
-  g.fillRect(x + 47, y - 57, 22, 6);
-
-  // Shrine upper crossbeam
-  g.fillStyle = '#731b12';
-  g.fillRect(x - 81, y - 78, 162, 17);
-
-  // Roof
-  g.fillStyle = '#b8371c';
-  g.beginPath();
-  g.moveTo(x - 90, y - 78);
-  g.lineTo(x, y - 102);
-  g.lineTo(x + 90, y - 78);
-  g.closePath();
-  g.fill();
-
-  // Golden roof trim
-  g.strokeStyle = '#ffbc53';
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(x - 90, y - 78);
-  g.lineTo(x, y - 102);
-  g.lineTo(x + 90, y - 78);
-  g.stroke();
-
-  // Central shrine platform
-  g.fillStyle = '#4c2520';
-  g.fillRect(x - 39, y - 10, 78, 29);
-
-  // Fox ears
-  g.fillStyle = '#f07820';
-
-  g.beginPath();
-  g.moveTo(x - 26, y - 7);
-  g.lineTo(x - 22, y - 41);
-  g.lineTo(x - 5, y - 19);
-  g.closePath();
-  g.fill();
-
-  g.beginPath();
-  g.moveTo(x + 26, y - 7);
-  g.lineTo(x + 22, y - 41);
-  g.lineTo(x + 5, y - 19);
-  g.closePath();
-  g.fill();
-
-  // Fox head
-  g.fillStyle = '#ff922b';
-  g.beginPath();
-  g.moveTo(x - 29, y - 16);
-  g.lineTo(x, y - 30);
-  g.lineTo(x + 29, y - 16);
-  g.lineTo(x + 18, y + 8);
-  g.lineTo(x, y + 17);
-  g.lineTo(x - 18, y + 8);
-  g.closePath();
-  g.fill();
-
-  // White fox cheeks
-  g.fillStyle = '#ffe5ba';
-
-  g.beginPath();
-  g.moveTo(x - 23, y);
-  g.lineTo(x, y + 17);
-  g.lineTo(x + 23, y);
-  g.lineTo(x, y + 5);
-  g.closePath();
-  g.fill();
-
-  // Fox eyes
-  g.fillStyle = '#17120d';
-  g.fillRect(x - 17, y - 12, 8, 4);
-  g.fillRect(x + 9, y - 12, 8, 4);
-
-  // Fox nose
-  g.fillStyle = '#38201b';
-  g.beginPath();
-  g.arc(x, y + 8, 4, 0, Math.PI * 2);
-  g.fill();
-
-  // Fire braziers
-  for (const offset of [-74, 74]) {
-    const bx = x + offset;
-
-    // Stone pedestal
-    g.fillStyle = '#414955';
-    g.fillRect(bx - 12, y + 1, 24, 22);
-
-    // Fire bowl
-    g.fillStyle = '#a74b20';
-    g.fillRect(bx - 17, y - 5, 34, 9);
-
-    // Outer flame
-    g.fillStyle = '#ff7518';
+    // Ground shadow
+    g.save();
+    g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
-    g.moveTo(bx - 11, y - 5);
-    g.lineTo(bx - 2, y - 30);
-    g.lineTo(bx + 2, y - 20);
-    g.lineTo(bx + 10, y - 34);
-    g.lineTo(bx + 12, y - 5);
+    g.ellipse(x, y + 53, 96, 10, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+
+    // Shrine foundation
+    g.fillStyle = '#24303b';
+    g.fillRect(x - 78, y + 18, 156, 24);
+
+    g.fillStyle = '#394958';
+    g.fillRect(x - 88, y + 40, 176, 12);
+
+    // Golden foundation trim
+    g.fillStyle = '#d99832';
+    g.fillRect(x - 78, y + 18, 156, 4);
+
+    // Shrine gate pillars + right-side shading
+    g.fillStyle = '#a92d18';
+    g.fillRect(x - 66, y - 62, 16, 82);
+    g.fillRect(x + 50, y - 62, 16, 82);
+
+    g.fillStyle = '#7e1e10';
+    g.fillRect(x - 55, y - 62, 5, 82);
+    g.fillRect(x + 61, y - 62, 5, 82);
+
+    // Gold pillar decorations
+    g.fillStyle = '#e8a843';
+    g.fillRect(x - 69, y - 57, 22, 6);
+    g.fillRect(x + 47, y - 57, 22, 6);
+
+    // Shrine upper crossbeam + top highlight
+    g.fillStyle = '#731b12';
+    g.fillRect(x - 81, y - 78, 162, 17);
+
+    g.fillStyle = '#9c281a';
+    g.fillRect(x - 81, y - 78, 162, 3);
+
+    // Roof
+    g.fillStyle = '#b8371c';
+    g.beginPath();
+    g.moveTo(x - 90, y - 78);
+    g.lineTo(x, y - 102);
+    g.lineTo(x + 90, y - 78);
     g.closePath();
     g.fill();
 
-    // Inner flame
-    g.fillStyle = '#ffd65c';
+    // Subtle right-slope roof shade
+    g.fillStyle = 'rgba(20, 8, 6, 0.22)';
     g.beginPath();
-    g.moveTo(bx - 5, y - 5);
-    g.lineTo(bx, y - 23);
-    g.lineTo(bx + 6, y - 5);
+    g.moveTo(x, y - 102);
+    g.lineTo(x + 90, y - 78);
+    g.lineTo(x, y - 78);
     g.closePath();
     g.fill();
+
+    // Golden roof trim
+    g.strokeStyle = '#ffbc53';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(x - 90, y - 78);
+    g.lineTo(x, y - 102);
+    g.lineTo(x + 90, y - 78);
+    g.stroke();
+
+    // Central shrine platform
+    g.fillStyle = '#4c2520';
+    g.fillRect(x - 39, y - 10, 78, 29);
+
+    g.fillStyle = '#331714';
+    g.fillRect(x + 24, y - 10, 15, 29);
+
+    // Fox ears
+    g.fillStyle = '#f07820';
+
+    g.beginPath();
+    g.moveTo(x - 26, y - 7);
+    g.lineTo(x - 22, y - 41);
+    g.lineTo(x - 5, y - 19);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 26, y - 7);
+    g.lineTo(x + 22, y - 41);
+    g.lineTo(x + 5, y - 19);
+    g.closePath();
+    g.fill();
+
+    // Fox head
+    g.fillStyle = '#ff922b';
+    g.beginPath();
+    g.moveTo(x - 29, y - 16);
+    g.lineTo(x, y - 30);
+    g.lineTo(x + 29, y - 16);
+    g.lineTo(x + 18, y + 8);
+    g.lineTo(x, y + 17);
+    g.lineTo(x - 18, y + 8);
+    g.closePath();
+    g.fill();
+
+    // Subtle right-side head shade
+    g.fillStyle = 'rgba(56, 20, 8, 0.16)';
+    g.beginPath();
+    g.moveTo(x + 4, y - 28);
+    g.lineTo(x + 29, y - 16);
+    g.lineTo(x + 18, y + 8);
+    g.lineTo(x, y + 17);
+    g.lineTo(x + 6, y);
+    g.closePath();
+    g.fill();
+
+    // White fox cheeks
+    g.fillStyle = '#ffe5ba';
+
+    g.beginPath();
+    g.moveTo(x - 23, y);
+    g.lineTo(x, y + 17);
+    g.lineTo(x + 23, y);
+    g.lineTo(x, y + 5);
+    g.closePath();
+    g.fill();
+
+    // Fox eyes
+    g.fillStyle = '#17120d';
+    g.fillRect(x - 17, y - 12, 8, 4);
+    g.fillRect(x + 9, y - 12, 8, 4);
+
+    // Fox nose
+    g.fillStyle = '#38201b';
+    g.beginPath();
+    g.arc(x, y + 8, 4, 0, Math.PI * 2);
+    g.fill();
+
+    // Fire braziers with subtle flame flicker
+    for (let i = 0; i < 2; i++) {
+      const offset = i === 0 ? -74 : 74;
+      const bx = x + offset;
+      const sway = Math.sin(time + i * 1.7) * 2.2;
+      const tipLift = Math.cos(time * 1.4 + i) * 2.5;
+
+      // Stone pedestal
+      g.fillStyle = '#414955';
+      g.fillRect(bx - 12, y + 1, 24, 22);
+
+      g.fillStyle = '#2d333c';
+      g.fillRect(bx + 5, y + 1, 7, 22);
+
+      // Fire bowl
+      g.fillStyle = '#a74b20';
+      g.fillRect(bx - 17, y - 5, 34, 9);
+
+      // Outer flame
+      g.fillStyle = '#ff7518';
+      g.beginPath();
+      g.moveTo(bx - 11, y - 5);
+      g.lineTo(bx - 2 + sway * 0.6, y - 30 - tipLift);
+      g.lineTo(bx + 2, y - 20);
+      g.lineTo(bx + 10 + sway, y - 34 + tipLift * 0.7);
+      g.lineTo(bx + 12, y - 5);
+      g.closePath();
+      g.fill();
+
+      // Inner flame
+      g.fillStyle = '#ffd65c';
+      g.beginPath();
+      g.moveTo(bx - 5, y - 5);
+      g.lineTo(bx + sway * 0.5, y - 23 - tipLift * 0.6);
+      g.lineTo(bx + 6, y - 5);
+      g.closePath();
+      g.fill();
+    }
+
+    // Shrine nameplate
+    g.fillStyle = '#241a19';
+    g.fillRect(x - 37, y + 27, 74, 20);
+
+    g.strokeStyle = '#d99832';
+    g.lineWidth = 2;
+    g.strokeRect(x - 37, y + 27, 74, 20);
+
+    text('FIRE FOX', x, y + 42, 12, '#ffd68a');
   }
-
-  // Shrine nameplate
-  g.fillStyle = '#241a19';
-  g.fillRect(x - 37, y + 27, 74, 20);
-
-  g.strokeStyle = '#d99832';
-  g.lineWidth = 2;
-  g.strokeRect(x - 37, y + 27, 74, 20);
-
-  text(
-    'FIRE FOX',
-    x,
-    y + 42,
-    12,
-    '#ffd68a'
-  );
-}
   function drawBoss() {
     if (!boss) return;
     const x = boss.x, y = boss.y;
