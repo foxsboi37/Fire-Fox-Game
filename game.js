@@ -7,6 +7,8 @@
   if (!g) return;
   const W = canvas.width, H = canvas.height;
   const shrine = { x: W / 2, y: H - 95 };
+  const STORAGE_KEY = 'fireFoxVsIceWolf_scoreboard_v1';
+  const MAX_SCORES = 5;
   const LEVELS = [
     { name: 'FROZEN AWAKENING', theme: 'The first frost spreads across the ancient battlefield.' },
     { name: 'CRYSTAL STORM', theme: 'Ice crystals descend through violent snowstorms.' },
@@ -31,6 +33,69 @@
   let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0, bossBreath = 0;
   let rapidUntil = 0, twinUntil = 0, shieldActive = false, novaWave = null;
   let notice = '', noticeUntil = 0, muted = false, audioCtx = null;
+
+  let scoreboard = loadScoreboard();
+  let showMenuBoard = false;
+  let playerName = '';
+  let scoreSaved = false;
+  let lastSavedId = null;
+
+  function loadScoreboard() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(item => item && typeof item.name === 'string' && typeof item.score === 'number')
+        .map(item => ({
+          id: item.id || String(Math.random()),
+          name: item.name.slice(0, 14) || 'FOX',
+          score: Math.max(0, Math.floor(item.score)),
+          levelLabel: typeof item.levelLabel === 'string' ? item.levelLabel : 'LVL 1'
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_SCORES);
+    } catch {
+      return [];
+    }
+  }
+
+  function persistScoreboard() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(scoreboard.slice(0, MAX_SCORES)));
+    } catch {
+      // Ignore storage quota or privacy-mode errors.
+    }
+  }
+
+  function currentLevelLabel() {
+    return level === LEVELS.length ? 'BOSS' : `LVL ${level + 1}`;
+  }
+
+  function submitScore() {
+    if (scoreSaved) return;
+    const cleanName = (playerName.trim() || 'FOX').slice(0, 14);
+    const entry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanName,
+      score: Math.max(0, Math.floor(score)),
+      levelLabel: currentLevelLabel()
+    };
+    scoreboard = [...scoreboard, entry]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, MAX_SCORES);
+    lastSavedId = entry.id;
+    scoreSaved = true;
+    persistScoreboard();
+  }
+
+  function enterEndMode(nextMode) {
+    mode = nextMode;
+    notice = '';
+    scoreSaved = false;
+    lastSavedId = null;
+  }
 
   const bg = new Image();
   let bgReady = false;
@@ -96,6 +161,10 @@
     tone(165, 58, 0.24, 'sawtooth', 0.09, 0);
     tone(110, 48, 0.26, 'square', 0.05, 0.04);
   }
+  function playPhaseShift() {
+    tone(220, 440, 0.14, 'sawtooth', 0.06, 0);
+    tone(440, 660, 0.18, 'triangle', 0.07, 0.09);
+  }
   function playVictory() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => tone(n, n * 1.02, 0.18, 'triangle', 0.08, idx * 0.1));
@@ -109,12 +178,18 @@
       speed: Math.min(65, 19 + index * 5 + (waveNumber - 1) * 2)
     };
   }
+  function getBossPhase(hp) {
+    if (hp <= 30) return 3;
+    if (hp <= 65) return 2;
+    return 1;
+  }
   function message(s, duration = 1.8) { notice = s; noticeUntil = clock + duration; }
   function reset() {
     keys.clear(); level = 0; wave = 0; lives = 3; score = 0; clock = 0;
     aim = { x: W / 2, y: 320 }; enemies = []; shots = []; hazards = []; powerups = [];
     boss = null; nextWave = null; shootCooldown = 0; bossBreath = 0; notice = '';
     rapidUntil = 0; twinUntil = 0; shieldActive = false; novaWave = null;
+    scoreSaved = false; lastSavedId = null; showMenuBoard = false;
     startWave();
   }
   function startWave() {
@@ -132,8 +207,8 @@
   function startBoss() {
     level = LEVELS.length; wave = 1;
     enemies = []; shots = []; hazards = []; powerups = []; nextWave = null;
-    boss = { x: W / 2, y: 175, hp: 100, maxHp: 100, phase: 0 };
-    bossAttack = 2.5; bossBreath = 0; mode = 'bossIntro';
+    boss = { x: W / 2, y: 175, hp: 100, maxHp: 100, phase: 0, tier: 1, pulseRing: 0 };
+    bossAttack = 2.2; bossBreath = 0; mode = 'bossIntro';
   }
   function spawnPowerup(x, y) {
     if (Math.random() > 0.45) return;
@@ -175,8 +250,8 @@
       if (boss.hp <= 0) {
         boss = null;
         score += 1000;
-        mode = 'win';
         playVictory();
+        enterEndMode('win');
       }
     }
     message('FOXFIRE NOVA! SCREEN CLEARED', 1.7);
@@ -212,7 +287,7 @@
       return;
     }
     lives = Math.max(0, lives - 1);
-    if (!lives) { mode = 'gameover'; notice = ''; }
+    if (!lives) enterEndMode('gameover');
     else message('SHRINE HIT! -1 LIFE', 1.4);
   }
   function createShot(x, y, angleOffset = 0, isTwin = false) {
@@ -239,6 +314,19 @@
     }
     playShoot();
     shootCooldown = clock < rapidUntil ? 0.06 : 0.12;
+  }
+  function spawnBossPattern(tier) {
+    const originY = boss.y + 74;
+    if (tier === 1) {
+      hazards.push({ x: boss.x, y: originY, vx: 0, vy: 175 });
+    } else if (tier === 2) {
+      hazards.push({ x: boss.x - 26, y: originY, vx: -42, vy: 195 });
+      hazards.push({ x: boss.x + 26, y: originY, vx: 42, vy: 195 });
+    } else {
+      hazards.push({ x: boss.x, y: originY, vx: 0, vy: 230 });
+      hazards.push({ x: boss.x - 36, y: originY - 6, vx: -75, vy: 210 });
+      hazards.push({ x: boss.x + 36, y: originY - 6, vx: 75, vy: 210 });
+    }
   }
   // Segment-circle intersection prevents fast bullets from passing through targets.
   function intersects(s, target, radius) {
@@ -313,10 +401,23 @@
       if (!s.dead && boss && intersects(s, boss, 67 + s.radius)) {
         s.dead = true; boss.hp--; score += 10;
         playHit();
+        const nextTier = getBossPhase(boss.hp);
+        if (boss.hp > 0 && nextTier > boss.tier) {
+          boss.tier = nextTier;
+          boss.pulseRing = 12;
+          playPhaseShift();
+          message(
+            nextTier === 2
+              ? 'PHASE 2! TWIN FANG BARRAGE'
+              : 'PHASE 3! BLIZZARD FRENZY',
+            1.8
+          );
+        }
         if (boss.hp % 15 === 0 && boss.hp > 0) spawnPowerup(boss.x, boss.y + 40);
         if (boss.hp <= 0) {
-          boss = null; score += 1000; mode = 'win';
+          boss = null; score += 1000;
           playVictory();
+          enterEndMode('win');
           break;
         }
       }
@@ -351,22 +452,31 @@
     powerups = powerups.filter(p => !p.collected);
 
     if (boss) {
+      const tier = getBossPhase(boss.hp);
+      boss.tier = tier;
+      if (boss.pulseRing > 0) boss.pulseRing += 260 * dt;
+      if (boss.pulseRing > 130) boss.pulseRing = 0;
+
+      const swaySpeed = tier === 3 ? 1.65 : tier === 2 ? 1.15 : 0.85;
+      const swayRange = tier === 3 ? 175 : 150;
       boss.phase += dt;
-      boss.x = W / 2 + Math.sin(boss.phase * (boss.hp <= 35 ? 1.4 : 0.85)) * 155;
+      boss.x = W / 2 + Math.sin(boss.phase * swaySpeed) * swayRange;
+
       bossAttack -= dt;
       if (bossAttack <= 0) {
-        const count = boss.hp <= 35 ? 3 : boss.hp <= 70 ? 2 : 1;
-        for (let i = 0; i < count; i++) {
-          hazards.push({ x: boss.x + (i - (count - 1) / 2) * 48,
-            y: boss.y + 74, vy: boss.hp <= 35 ? 210 : 160 });
-        }
-        bossBreath = 0.45;
-        bossAttack = boss.hp <= 35 ? 2 : boss.hp <= 70 ? 2.7 : 3.5;
+        spawnBossPattern(tier);
+        bossBreath = 0.42;
+        bossAttack = tier === 3 ? 1.45 : tier === 2 ? 2.0 : 2.6;
       }
     }
     for (const h of hazards) {
       if (h.dead) continue;
+      h.x += (h.vx || 0) * dt;
       h.y += h.vy * dt;
+      if (h.x < 16 || h.x > W - 16) {
+        h.vx = -(h.vx || 0);
+        h.x = Math.max(16, Math.min(W - 16, h.x));
+      }
       if (h.y >= shrine.y - 8) {
         h.dead = true;
         if (Math.abs(h.x - shrine.x) < 43) damage();
@@ -374,7 +484,7 @@
       }
     }
     if (mode !== 'playing') return;
-    hazards = hazards.filter(h => !h.dead);
+    hazards = hazards.filter(h => !h.dead && h.y <= H + 20);
     if (level < LEVELS.length && enemies.length === 0) {
       if (nextWave === null) nextWave = clock + 1.1;
       if (clock >= nextWave) {
@@ -882,22 +992,43 @@
     text('FIRE FOX', x, y + 42, 12, '#ffd68a');
   }
   function drawBossBar() {
+    const tier = getBossPhase(boss.hp);
+    const phaseLabel = tier === 3 ? 'PHASE 3 · BLIZZARD' : tier === 2 ? 'PHASE 2 · TWIN FANGS' : 'PHASE 1 · FROST';
     g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
-    g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
+    g.fillStyle = tier === 3 ? '#7cf2ff' : tier === 2 ? '#4ad8ff' : '#2db8f5';
+    g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
     g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
-    text(`BOSS ${boss.hp}/100`, W/2, 85, 16);
+    text(`BOSS ${boss.hp}/100 · ${phaseLabel}`, W / 2, 85, 14, '#d8faff');
   }
   function drawBoss() {
     if (!boss) return;
-    const windup = bossAttack > 0 && bossAttack < 0.45 ? (0.45 - bossAttack) / 0.45 : 0;
-    const lunge = bossBreath > 0 ? Math.sin((bossBreath / 0.45) * Math.PI) * 14 : windup * 8;
+    const tier = getBossPhase(boss.hp);
+    const windup = bossAttack > 0 && bossAttack < 0.42 ? (0.42 - bossAttack) / 0.42 : 0;
+    const lunge = bossBreath > 0 ? Math.sin((bossBreath / 0.42) * Math.PI) * 14 : windup * 8;
     const x = boss.x;
     const y = boss.y + lunge;
 
+    if (boss.pulseRing > 0) {
+      g.save();
+      g.strokeStyle = `rgba(140, 240, 255, ${Math.max(0, 1 - boss.pulseRing / 130)})`;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(boss.x, boss.y, boss.pulseRing, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
     if (wolfReady && wolfImg.width && wolfImg.height) {
       g.save();
+      if (tier === 3) {
+        g.strokeStyle = 'rgba(130, 245, 255, 0.65)';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, y - 8, 92 + Math.sin(boss.phase * 10) * 4, 0, Math.PI * 2);
+        g.stroke();
+      }
       if (bossBreath > 0) {
-        const progress = 1 - bossBreath / 0.45;
+        const progress = 1 - bossBreath / 0.42;
         g.strokeStyle = `rgba(168, 244, 255, ${(1 - progress) * 0.85})`;
         g.lineWidth = 4;
         g.beginPath();
@@ -911,13 +1042,13 @@
       return;
     }
 
-    const breathPulse = Math.sin(boss.phase * 5.2) * 3;
+    const breathPulse = Math.sin(boss.phase * (tier === 3 ? 9 : 5.2)) * 3;
     const pulse = 0.85 + Math.sin(boss.phase * 4.2) * 0.15 + windup * 0.25;
 
     g.save();
 
     if (bossBreath > 0) {
-      const progress = 1 - bossBreath / 0.45;
+      const progress = 1 - bossBreath / 0.42;
       g.strokeStyle = `rgba(168, 244, 255, ${(1 - progress) * 0.85})`;
       g.lineWidth = 4;
       g.beginPath();
@@ -926,7 +1057,7 @@
     }
 
     const frostAura = g.createRadialGradient(x, y - 10, 18, x, y - 10, 125 + breathPulse);
-    frostAura.addColorStop(0, `rgba(92, 224, 255, ${0.28 * pulse})`);
+    frostAura.addColorStop(0, `rgba(${tier === 3 ? '155, 245, 255' : '92, 224, 255'}, ${0.32 * pulse})`);
     frostAura.addColorStop(1, 'rgba(92, 224, 255, 0)');
     g.fillStyle = frostAura;
     g.beginPath();
@@ -965,7 +1096,7 @@
     g.closePath();
     g.fill();
 
-    crystal(x, y, 66, '#287ecc');
+    crystal(x, y, 66, tier === 3 ? '#1e6ab5' : '#287ecc');
 
     g.fillStyle = '#8be8ff';
     g.beginPath();
@@ -1054,6 +1185,25 @@
     g.fillStyle = 'rgba(0,12,30,.94)'; g.fillRect(30,275,W-60,410);
     g.strokeStyle = '#66d9ff'; g.lineWidth = 2; g.strokeRect(30,275,W-60,410);
   }
+  function drawScoreboardView() {
+    panel();
+    text('TOP SCORES', W / 2, 315, 25, '#ffd166');
+    if (!scoreboard.length) {
+      text('NO SCORES RECORDED YET', W / 2, 420, 17, '#c9eaff');
+      text('Finish a run to claim #1!', W / 2, 452, 15, '#8bdfff');
+    } else {
+      scoreboard.forEach((entry, idx) => {
+        const rowY = 358 + idx * 46;
+        const isHighlight = entry.id === lastSavedId;
+        const rowColor = isHighlight ? '#90ffb2' : idx === 0 ? '#ffd58b' : '#e0f4ff';
+        text(`#${idx + 1}`, 62, rowY, 15, '#8bdfff', 'left');
+        text(entry.name, 102, rowY, 15, rowColor, 'left');
+        text(`${entry.score}`, W - 115, rowY, 15, rowColor, 'right');
+        text(entry.levelLabel, W - 52, rowY, 13, '#8bdfff', 'right');
+      });
+    }
+    text('PRESS B TO RETURN · ENTER TO PLAY', W / 2, 656, 15, '#ffc078');
+  }
   function drawPowerupGuide() {
     panel();
     text('POWER-UPS', W / 2, 315, 26, '#8bdfff');
@@ -1111,19 +1261,44 @@
   function overlay() {
     panel();
     if (mode === 'menu') {
-      text('FIRE FOX',W/2,345,36,'#ffa64b'); text('VS ICE WOLF',W/2,388,32,'#a5eaff');
-      text('FROZEN SIEGE',W/2,426,20);
-      text(`${LEVELS.length+1} LEVELS · FINAL BOSS`,W/2,475,17,'#d7eeff');
-      text('ARROW KEYS: MOVE AIM',W/2,518,18);
-      text('SPACE: HOLD TO SHOOT · M: MUTE',W/2,550,17);
-      text('PRESS ENTER FOR POWER-UPS & START',W/2,625,19,'#ffc078');
+      if (showMenuBoard) {
+        drawScoreboardView();
+        return;
+      }
+      text('FIRE FOX',W/2,338,36,'#ffa64b'); text('VS ICE WOLF',W/2,380,32,'#a5eaff');
+      text('FROZEN SIEGE',W/2,416,19);
+      text(`${LEVELS.length+1} LEVELS · FINAL BOSS`,W/2,456,16,'#d7eeff');
+      if (scoreboard.length) {
+        text(`BEST: ${scoreboard[0].name} — ${scoreboard[0].score}`,W/2,486,15,'#ffd58b');
+      }
+      text('ARROWS: AIM · SPACE: SHOOT · M: MUTE',W/2,524,15);
+      text('B: VIEW SCOREBOARD',W/2,554,15,'#8bdfff');
+      text('PRESS ENTER FOR POWER-UPS & START',W/2,625,18,'#ffc078');
     } else if (mode === 'paused') {
       text('PAUSED',W/2,433,45,'#bdeafc'); text('PRESS P TO RESUME',W/2,510,22);
     } else {
-      text(mode === 'win' ? 'VICTORY!' : 'GAME OVER', W/2,410,43, mode === 'win' ? '#90ffb2' : '#ff9c87');
-      text(mode === 'win' ? 'THE ICE WOLF IS DEFEATED' : 'THE SHRINE HAS FALLEN',W/2,470,19);
-      text(`FINAL SCORE: ${score}`,W/2,520,24,'#ffd58b');
-      text('PRESS ENTER TO PLAY AGAIN',W/2,605,20);
+      const isWin = mode === 'win';
+      text(isWin ? 'VICTORY!' : 'GAME OVER', W / 2, 322, 38, isWin ? '#90ffb2' : '#ff9c87');
+      text(isWin ? 'THE ICE WOLF IS DEFEATED' : 'THE SHRINE HAS FALLEN', W / 2, 356, 16, '#c9eaff');
+      text(`FINAL SCORE: ${score}`, W / 2, 392, 22, '#ffd58b');
+
+      const boxX = 72, boxY = 414, boxW = W - 144, boxH = 36;
+      const cursor = !scoreSaved && Math.floor(performance.now() / 500) % 2 === 0 ? '_' : '';
+      const displayName = (playerName || (scoreSaved ? 'FOX' : '')) + cursor;
+      g.fillStyle = 'rgba(10, 26, 48, 0.95)';
+      g.fillRect(boxX, boxY, boxW, boxH);
+      g.strokeStyle = scoreSaved ? '#90ffb2' : '#66d9ff';
+      g.lineWidth = 2;
+      g.strokeRect(boxX, boxY, boxW, boxH);
+      text(scoreSaved ? `SAVED: ${displayName}` : `NAME: ${displayName}`, W / 2, boxY + 23, 15, scoreSaved ? '#90ffb2' : '#ffffff');
+
+      scoreboard.slice(0, 3).forEach((entry, idx) => {
+        const ry = 474 + idx * 24;
+        const col = entry.id === lastSavedId ? '#90ffb2' : '#d7eeff';
+        text(`#${idx + 1} ${entry.name} — ${entry.score}`, W / 2, ry, 14, col);
+      });
+
+      text(scoreSaved ? 'PRESS ENTER TO PLAY AGAIN' : 'TYPE NAME · ENTER TO SAVE & RETRY', W / 2, 654, 16, '#ffc078');
     }
   }
   function draw() {
@@ -1180,16 +1355,43 @@
   window.addEventListener('keydown', e => {
     unlockAudio();
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
-    if (e.repeat && (e.code === 'Enter' || e.code === 'KeyP' || e.code === 'KeyM')) return;
+
+    if (mode === 'win' || mode === 'gameover') {
+      if (e.code === 'Backspace') {
+        e.preventDefault();
+        if (!scoreSaved) playerName = playerName.slice(0, -1);
+        return;
+      }
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        if (!scoreSaved) {
+          submitScore();
+        } else {
+          reset();
+        }
+        return;
+      }
+      if (!scoreSaved && e.key && e.key.length === 1 && /^[a-zA-Z0-9 _-]$/.test(e.key)) {
+        e.preventDefault();
+        if (playerName.length < 14) playerName += e.key.toUpperCase();
+        return;
+      }
+      return;
+    }
+
+    if (e.repeat && (e.code === 'Enter' || e.code === 'KeyP' || e.code === 'KeyM' || e.code === 'KeyB')) return;
     if (e.code === 'KeyM') {
       muted = !muted;
       message(muted ? 'SOUND MUTED' : 'SOUND ON', 1.0);
       return;
     }
+    if (mode === 'menu' && e.code === 'KeyB') {
+      showMenuBoard = !showMenuBoard;
+      return;
+    }
     if (e.code === 'Enter') {
-      if (mode === 'menu') mode = 'powerups';
+      if (mode === 'menu') { showMenuBoard = false; mode = 'powerups'; }
       else if (mode === 'powerups') reset();
-      else if (['win','gameover'].includes(mode)) reset();
       else if (mode === 'intro' || mode === 'bossIntro') {
         mode = 'playing';shootCooldown = 0; keys.delete('Space');
       }
