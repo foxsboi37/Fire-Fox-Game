@@ -413,12 +413,21 @@
     const x = shrine.x;
     const y = shrine.y;
     const time = performance.now() * 0.008;
+    const pulse = 0.85 + Math.sin(time * 0.8) * 0.15;
 
-    // Ground shadow
+    // Ground shadow + warm spirit aura
     g.save();
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
     g.ellipse(x, y + 53, 96, 10, 0, 0, Math.PI * 2);
+    g.fill();
+
+    const aura = g.createRadialGradient(x, y - 16, 8, x, y - 16, 76);
+    aura.addColorStop(0, `rgba(255, 156, 56, ${0.24 * pulse})`);
+    aura.addColorStop(1, 'rgba(255, 156, 56, 0)');
+    g.fillStyle = aura;
+    g.beginPath();
+    g.arc(x, y - 16, 76, 0, Math.PI * 2);
     g.fill();
     g.restore();
 
@@ -481,73 +490,102 @@
     g.lineTo(x + 90, y - 78);
     g.stroke();
 
-    // Central shrine platform
+    // Central shrine platform with glowing flame crest
     g.fillStyle = '#4c2520';
     g.fillRect(x - 39, y - 10, 78, 29);
 
     g.fillStyle = '#331714';
     g.fillRect(x + 24, y - 10, 15, 29);
 
-    // Fox ears
+    g.fillStyle = 'rgba(255, 178, 72, 0.25)';
+    g.beginPath();
+    g.arc(x, y + 3, 18, 0, Math.PI * 2);
+    g.fill();
+
+    // Fox ears + warm inner ear lining
     g.fillStyle = '#f07820';
 
     g.beginPath();
-    g.moveTo(x - 26, y - 7);
-    g.lineTo(x - 22, y - 41);
+    g.moveTo(x - 27, y - 7);
+    g.lineTo(x - 23, y - 44);
     g.lineTo(x - 5, y - 19);
     g.closePath();
     g.fill();
 
     g.beginPath();
-    g.moveTo(x + 26, y - 7);
-    g.lineTo(x + 22, y - 41);
+    g.moveTo(x + 27, y - 7);
+    g.lineTo(x + 23, y - 44);
     g.lineTo(x + 5, y - 19);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#ffd185';
+    g.beginPath();
+    g.moveTo(x - 22, y - 11);
+    g.lineTo(x - 20, y - 35);
+    g.lineTo(x - 9, y - 18);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 22, y - 11);
+    g.lineTo(x + 20, y - 35);
+    g.lineTo(x + 9, y - 18);
     g.closePath();
     g.fill();
 
     // Fox head
     g.fillStyle = '#ff922b';
     g.beginPath();
-    g.moveTo(x - 29, y - 16);
-    g.lineTo(x, y - 30);
-    g.lineTo(x + 29, y - 16);
-    g.lineTo(x + 18, y + 8);
-    g.lineTo(x, y + 17);
-    g.lineTo(x - 18, y + 8);
+    g.moveTo(x - 31, y - 16);
+    g.lineTo(x, y - 31);
+    g.lineTo(x + 31, y - 16);
+    g.lineTo(x + 19, y + 8);
+    g.lineTo(x, y + 18);
+    g.lineTo(x - 19, y + 8);
     g.closePath();
     g.fill();
 
     // Subtle right-side head shade
     g.fillStyle = 'rgba(56, 20, 8, 0.16)';
     g.beginPath();
-    g.moveTo(x + 4, y - 28);
-    g.lineTo(x + 29, y - 16);
-    g.lineTo(x + 18, y + 8);
-    g.lineTo(x, y + 17);
+    g.moveTo(x + 4, y - 29);
+    g.lineTo(x + 31, y - 16);
+    g.lineTo(x + 19, y + 8);
+    g.lineTo(x, y + 18);
     g.lineTo(x + 6, y);
     g.closePath();
     g.fill();
 
-    // White fox cheeks
-    g.fillStyle = '#ffe5ba';
-
+    // White fox cheeks & muzzle bridge
+    g.fillStyle = '#fff0d4';
     g.beginPath();
-    g.moveTo(x - 23, y);
-    g.lineTo(x, y + 17);
-    g.lineTo(x + 23, y);
-    g.lineTo(x, y + 5);
+    g.moveTo(x - 25, y - 1);
+    g.lineTo(x, y + 18);
+    g.lineTo(x + 25, y - 1);
+    g.lineTo(x + 7, y - 8);
+    g.lineTo(x, y + 4);
+    g.lineTo(x - 7, y - 8);
     g.closePath();
     g.fill();
 
-    // Fox eyes
+    // Fox eyes with glowing amber iris & glint
     g.fillStyle = '#17120d';
-    g.fillRect(x - 17, y - 12, 8, 4);
-    g.fillRect(x + 9, y - 12, 8, 4);
+    g.fillRect(x - 18, y - 13, 9, 5);
+    g.fillRect(x + 9, y - 13, 9, 5);
+
+    g.fillStyle = '#ffb347';
+    g.fillRect(x - 16, y - 12, 5, 2);
+    g.fillRect(x + 11, y - 12, 5, 2);
+
+    g.fillStyle = '#fff7df';
+    g.fillRect(x - 16, y - 13, 2, 2);
+    g.fillRect(x + 11, y - 13, 2, 2);
 
     // Fox nose
     g.fillStyle = '#38201b';
     g.beginPath();
-    g.arc(x, y + 8, 4, 0, Math.PI * 2);
+    g.arc(x, y + 8, 4.5, 0, Math.PI * 2);
     g.fill();
 
     // Fire braziers with subtle flame flicker
@@ -612,11 +650,140 @@
   function drawBoss() {
     if (!boss) return;
     const x = boss.x, y = boss.y;
-    crystal(x, y, 66, '#287ecc'); g.fillStyle = '#b2ebff';
-    g.beginPath(); g.moveTo(x-58,y-41); g.lineTo(x-81,y-102); g.lineTo(x-11,y-66); g.fill();
-    g.beginPath(); g.moveTo(x+58,y-41); g.lineTo(x+81,y-102); g.lineTo(x+11,y-66); g.fill();
-    g.fillStyle = '#e4ffff'; g.fillRect(x-31,y-11,18,9); g.fillRect(x+14,y-11,18,9);
-    text('ICE WOLF', x, y+95, 17);
+    const pulse = 0.85 + Math.sin(boss.phase * 4.2) * 0.15;
+
+    g.save();
+
+    // Glacial aura behind the Ice Wolf
+    const frostAura = g.createRadialGradient(x, y - 10, 18, x, y - 10, 125);
+    frostAura.addColorStop(0, `rgba(92, 224, 255, ${0.26 * pulse})`);
+    frostAura.addColorStop(1, 'rgba(92, 224, 255, 0)');
+    g.fillStyle = frostAura;
+    g.beginPath();
+    g.arc(x, y - 10, 125, 0, Math.PI * 2);
+    g.fill();
+
+    // Crystalline wolf ears + inner frost shards
+    g.fillStyle = '#3898e8';
+    g.beginPath();
+    g.moveTo(x - 56, y - 34);
+    g.lineTo(x - 86, y - 112);
+    g.lineTo(x - 28, y - 78);
+    g.lineTo(x - 10, y - 56);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 56, y - 34);
+    g.lineTo(x + 86, y - 112);
+    g.lineTo(x + 28, y - 78);
+    g.lineTo(x + 10, y - 56);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#c8f5ff';
+    g.beginPath();
+    g.moveTo(x - 52, y - 42);
+    g.lineTo(x - 76, y - 98);
+    g.lineTo(x - 24, y - 62);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 52, y - 42);
+    g.lineTo(x + 76, y - 98);
+    g.lineTo(x + 24, y - 62);
+    g.closePath();
+    g.fill();
+
+    // Sculpted crystal head & ruff
+    crystal(x, y, 66, '#287ecc');
+
+    // Jagged frost cheek spikes / mane
+    g.fillStyle = '#8be8ff';
+    g.beginPath();
+    g.moveTo(x - 62, y - 12);
+    g.lineTo(x - 88, y + 6);
+    g.lineTo(x - 54, y + 24);
+    g.lineTo(x - 70, y + 42);
+    g.lineTo(x - 36, y + 54);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 62, y - 12);
+    g.lineTo(x + 88, y + 6);
+    g.lineTo(x + 54, y + 24);
+    g.lineTo(x + 70, y + 42);
+    g.lineTo(x + 36, y + 54);
+    g.closePath();
+    g.fill();
+
+    // Wolf snout & pale ice jaw
+    g.fillStyle = '#d9f8ff';
+    g.beginPath();
+    g.moveTo(x - 24, y + 6);
+    g.lineTo(x, y - 6);
+    g.lineTo(x + 24, y + 6);
+    g.lineTo(x + 14, y + 42);
+    g.lineTo(x, y + 56);
+    g.lineTo(x - 14, y + 42);
+    g.closePath();
+    g.fill();
+
+    // Glowing glacial eyes + dark wolf pupils
+    g.fillStyle = '#07223d';
+    g.beginPath();
+    g.moveTo(x - 38, y - 16);
+    g.lineTo(x - 10, y - 11);
+    g.lineTo(x - 14, y - 2);
+    g.lineTo(x - 36, y - 5);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 38, y - 16);
+    g.lineTo(x + 10, y - 11);
+    g.lineTo(x + 14, y - 2);
+    g.lineTo(x + 36, y - 5);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#7cf2ff';
+    g.fillRect(x - 33, y - 13, 18, 6);
+    g.fillRect(x + 15, y - 13, 18, 6);
+
+    g.fillStyle = '#ffffff';
+    g.fillRect(x - 26, y - 13, 5, 6);
+    g.fillRect(x + 21, y - 13, 5, 6);
+
+    // Wolf nose & twin ice fangs
+    g.fillStyle = '#123254';
+    g.beginPath();
+    g.moveTo(x - 11, y + 24);
+    g.lineTo(x + 11, y + 24);
+    g.lineTo(x, y + 36);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(x - 12, y + 36);
+    g.lineTo(x - 7, y + 48);
+    g.lineTo(x - 3, y + 37);
+    g.closePath();
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(x + 12, y + 36);
+    g.lineTo(x + 7, y + 48);
+    g.lineTo(x + 3, y + 37);
+    g.closePath();
+    g.fill();
+
+    g.restore();
+
+    text('ICE WOLF', x, y + 95, 17);
     g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
     g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
     g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
