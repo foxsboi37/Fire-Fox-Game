@@ -220,6 +220,8 @@
     shots.push({
       x,
       y,
+      px: x,
+      py: y,
       vx: Math.cos(baseAngle) * 700,
       vy: Math.sin(baseAngle) * 700,
       radius: isTwin ? 8 : 7,
@@ -286,14 +288,14 @@
     for (const s of shots) {
       if (s.dead) continue;
       for (const p of powerups) {
-        if (!p.collected && intersects(s, p, p.r + s.radius + 6)) {
+        if (!p.collected && intersects(s, p, p.r + s.radius + 14)) {
           s.dead = true;
           p.collected = true;
           collectPowerup(p.type);
           break;
         }
       }
-      if (mode !== 'playing') return;
+      if (mode !== 'playing') break;
       if (s.dead) continue;
       for (const e of enemies) {
         if (!e.dead && intersects(s, e, e.radius + s.radius)) {
@@ -328,6 +330,7 @@
         }
       }
     }
+    powerups = powerups.filter(p => !p.collected);
     if (mode !== 'playing') return;
     enemies = enemies.filter(e => !e.dead);
     shots = shots.filter(s => !s.dead && s.x > -15 && s.x < W + 15 && s.y > -15 && s.y < H + 15);
@@ -484,6 +487,7 @@
   }
   function drawPowerups() {
     for (const p of powerups) {
+      if (p.collected) continue;
       const palette = p.type === 'rapid'
         ? { fill: '#ff7b1c', halo: 'rgba(255, 123, 28, 0.35)', label: 'R' }
         : p.type === 'twin'
@@ -519,7 +523,6 @@
 
     g.save();
 
-    // Radial foxfire & magenta blast glow
     const glow = g.createRadialGradient(x, y, Math.max(6, radius * 0.12), x, y, Math.max(40, radius * 1.05));
     glow.addColorStop(0, `rgba(255, 240, 175, ${alpha * 0.55})`);
     glow.addColorStop(0.45, `rgba(255, 132, 54, ${alpha * 0.36})`);
@@ -530,7 +533,6 @@
     g.arc(x, y, Math.max(40, radius * 1.05), 0, Math.PI * 2);
     g.fill();
 
-    // 12-point rotating flame spikes
     const spikes = 12;
     g.fillStyle = `rgba(255, 178, 72, ${alpha * 0.55})`;
     g.beginPath();
@@ -545,7 +547,6 @@
     g.closePath();
     g.fill();
 
-    // Outer & inner shockwave rings
     g.strokeStyle = `rgba(255, 204, 102, ${alpha * 0.95})`;
     g.lineWidth = 8;
     g.beginPath();
@@ -558,7 +559,6 @@
     g.arc(x, y, Math.max(0, radius - 22), 0, Math.PI * 2);
     g.stroke();
 
-    // Radiating ember sparks
     for (const sp of sparks) {
       const dist = radius * sp.distFactor;
       const sx = x + Math.cos(sp.ang + spin * 0.35) * dist;
