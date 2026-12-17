@@ -142,7 +142,21 @@
     powerups.push({ x, y, vy: 82, r: 16, type, phase: Math.random() * Math.PI * 2 });
   }
   function triggerFoxfireNova() {
-    novaWave = { x: shrine.x, y: shrine.y - 20, radius: 24, maxRadius: Math.max(W, H) };
+    const sparks = [];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+      const distFactor = 0.65 + Math.random() * 0.45;
+      const size = 3 + Math.random() * 4;
+      sparks.push({ ang, distFactor, size });
+    }
+    novaWave = {
+      x: shrine.x,
+      y: shrine.y - 20,
+      radius: 24,
+      maxRadius: Math.max(W, H),
+      spin: 0,
+      sparks
+    };
     hazards = [];
     playNova();
     for (const e of enemies) {
@@ -239,7 +253,8 @@
     clock += dt;
     if (bossBreath > 0) bossBreath = Math.max(0, bossBreath - dt);
     if (novaWave) {
-      novaWave.radius += 1450 * dt;
+      novaWave.radius += 1350 * dt;
+      novaWave.spin += 3.5 * dt;
       if (novaWave.radius >= novaWave.maxRadius) novaWave = null;
     }
     const step = 360 * dt;
@@ -498,18 +513,62 @@
   }
   function drawNovaWave() {
     if (!novaWave) return;
-    const alpha = Math.max(0, 1 - novaWave.radius / novaWave.maxRadius);
+    const progress = Math.min(1, novaWave.radius / novaWave.maxRadius);
+    const alpha = Math.max(0, 1 - progress);
+    const { x, y, radius, spin, sparks } = novaWave;
+
     g.save();
-    g.strokeStyle = `rgba(255, 185, 92, ${alpha})`;
+
+    // Radial foxfire & magenta blast glow
+    const glow = g.createRadialGradient(x, y, Math.max(6, radius * 0.12), x, y, Math.max(40, radius * 1.05));
+    glow.addColorStop(0, `rgba(255, 240, 175, ${alpha * 0.55})`);
+    glow.addColorStop(0.45, `rgba(255, 132, 54, ${alpha * 0.36})`);
+    glow.addColorStop(0.8, `rgba(232, 107, 255, ${alpha * 0.24})`);
+    glow.addColorStop(1, 'rgba(232, 107, 255, 0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(x, y, Math.max(40, radius * 1.05), 0, Math.PI * 2);
+    g.fill();
+
+    // 12-point rotating flame spikes
+    const spikes = 12;
+    g.fillStyle = `rgba(255, 178, 72, ${alpha * 0.55})`;
+    g.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const ang = spin + (i * Math.PI) / spikes;
+      const r = i % 2 === 0 ? radius * 0.94 : Math.max(12, radius * 0.62);
+      const px = x + Math.cos(ang) * r;
+      const py = y + Math.sin(ang) * r;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+
+    // Outer & inner shockwave rings
+    g.strokeStyle = `rgba(255, 204, 102, ${alpha * 0.95})`;
     g.lineWidth = 8;
     g.beginPath();
-    g.arc(novaWave.x, novaWave.y, novaWave.radius, 0, Math.PI * 2);
+    g.arc(x, y, radius, 0, Math.PI * 2);
     g.stroke();
-    g.strokeStyle = `rgba(255, 110, 215, ${alpha * 0.7})`;
-    g.lineWidth = 3;
+
+    g.strokeStyle = `rgba(255, 110, 215, ${alpha * 0.85})`;
+    g.lineWidth = 4;
     g.beginPath();
-    g.arc(novaWave.x, novaWave.y, Math.max(0, novaWave.radius - 16), 0, Math.PI * 2);
+    g.arc(x, y, Math.max(0, radius - 22), 0, Math.PI * 2);
     g.stroke();
+
+    // Radiating ember sparks
+    for (const sp of sparks) {
+      const dist = radius * sp.distFactor;
+      const sx = x + Math.cos(sp.ang + spin * 0.35) * dist;
+      const sy = y + Math.sin(sp.ang + spin * 0.35) * dist;
+      g.fillStyle = `rgba(255, 232, 150, ${alpha})`;
+      g.beginPath();
+      g.arc(sx, sy, sp.size, 0, Math.PI * 2);
+      g.fill();
+    }
+
     g.restore();
   }
   function drawPowerupVisuals(x, y) {
