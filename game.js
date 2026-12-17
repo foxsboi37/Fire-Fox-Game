@@ -270,6 +270,16 @@
 
     for (const s of shots) {
       if (s.dead) continue;
+      for (const p of powerups) {
+        if (!p.collected && intersects(s, p, p.r + s.radius + 6)) {
+          s.dead = true;
+          p.collected = true;
+          collectPowerup(p.type);
+          break;
+        }
+      }
+      if (mode !== 'playing') return;
+      if (s.dead) continue;
       for (const e of enemies) {
         if (!e.dead && intersects(s, e, e.radius + s.radius)) {
           s.dead = true; e.hp -= 1; score += 10;
@@ -308,6 +318,7 @@
     shots = shots.filter(s => !s.dead && s.x > -15 && s.x < W + 15 && s.y > -15 && s.y < H + 15);
 
     for (const p of powerups) {
+      if (p.collected) continue;
       p.phase += dt * 4;
       p.y += p.vy * dt;
       const inShrineX = Math.abs(p.x - shrine.x) <= 92 + p.r;
