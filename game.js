@@ -4,16 +4,39 @@
   const c = document.getElementById('game');
   const g = c.getContext('2d');
   const W = c.width, H = c.height, origin = { x: W / 2, y: H - 95 };
-  const LEVELS = [
-    { name: 'FROZEN AWAKENING', waves: 3, count: 3, hp: 1, speed: 19 },
-    { name: 'CRYSTAL STORM', waves: 4, count: 4, hp: 2, speed: 25 },
-    { name: 'FROZEN FORTRESS', waves: 5, count: 5, hp: 3, speed: 29 }
-    // NEW LEVELS
-    { name: 'GLACIER VALLEY', waves: 4, count: 5, hp: 3, speed: 32 },
-    { name: 'FROSTBITE PASS', waves: 5, count: 6, hp: 4, speed: 35 },
-    { name: 'THE FROZEN KINGDOM', waves: 5, count: 7, hp: 5, speed: 38 },
-    { name: 'BLIZZARD MOUNTAIN', waves: 6, count: 8, hp: 6, speed: 42 }
-  ];
+const LEVELS = [
+  "FROZEN AWAKENING",
+  "CRYSTAL STORM",
+  "FROZEN FORTRESS",
+  "GLACIER VALLEY",
+  "FROSTBITE PASS",
+  "THE FROZEN KINGDOM"
+];
+
+// Automatically calculate difficulty
+function getDifficulty(levelIndex, waveNumber = 1) {
+  return {
+    name: LEVELS[levelIndex],
+
+    waves: Math.min(6, 3 + Math.floor(levelIndex / 2)),
+
+    count: Math.min(
+      10,
+      3 + levelIndex + Math.floor((waveNumber - 1) / 2)
+    ),
+
+    hp: Math.min(
+      10,
+      1 + Math.floor(levelIndex / 2) +
+      Math.floor((waveNumber - 1) / 3)
+    ),
+
+    speed: Math.min(
+      65,
+      19 + levelIndex * 5 + (waveNumber - 1) * 2
+    )
+  };
+}
   const keys = new Set();
   let mode = 'menu', level = 0, wave = 0, lives = 3, score = 0;
   let aim = { x: 270, y: 320 }, enemies = [], shots = [], hazards = [], boss = null;
@@ -33,9 +56,9 @@
   function message(text, seconds = 1.7) { notice = text; noticeUntil = clock + seconds; }
   function startWave() {
     enemies = []; shots = []; hazards = [];
-    const cfg = LEVELS[level];
+    const cfg = getDifficulty(level, wave + 1);
     wave++;
-    const n = cfg.count + Math.min(wave - 1, 2);
+    const n = cfg.count;
     for (let i = 0; i < n; i++) {
       const col = i % 5;
       const row = Math.floor(i / 5);
@@ -134,15 +157,21 @@
     if (mode !== 'playing') return;
     hazards = hazards.filter(h => !h.dead);
 if (level < LEVELS.length && enemies.length === 0) {
-  if (nextWave < 0) nextWave = clock + 1.1;
+  if (nextWave < 0) {
+    nextWave = clock + 1.1;
+  }
 
   if (clock >= nextWave) {
-    if (wave < LEVELS[level].waves) {
+    const cfg = getDifficulty(level, wave);
+
+    if (wave < cfg.waves) {
       startWave();
     } else if (level < LEVELS.length - 1) {
       level++;
       wave = 0;
+
       lives = Math.min(5, lives + 1);
+
       startWave();
     } else {
       startBoss();
@@ -208,11 +237,29 @@ if (level < LEVELS.length && enemies.length === 0) {
     text(`LEVEL ${lv}`, 18, 28, 19, '#c8efff', 'left');
     text(`SCORE ${score}`, W - 18, 28, 19, '#ffc078', 'right');
     text(`LIVES ${'♥'.repeat(Math.max(0, lives))}`, 18, 54, 17, '#ff9695', 'left');
-    if (level < LEVELS.length && mode !== 'menu') text(`WAVE ${wave}/${LEVELS[level].waves}`, W - 18, 54, 16, '#d8faff', 'right');
-    for (const e of enemies) {
-      crystal(e.x, e.y, e.radius, e.hp === e.maxHp ? '#0089d9' : '#7acef3');
-      text(String(e.hp), e.x, e.y + 6, 18);
-    }
+if (level < LEVELS.length && mode !== 'menu') {
+  const cfg = getDifficulty(level, wave);
+
+  text(
+    `WAVE ${wave}/${cfg.waves}`,
+    W - 18,
+    54,
+    16,
+    '#d8faff',
+    'right'
+  );
+}
+
+for (const e of enemies) {
+  crystal(
+    e.x,
+    e.y,
+    e.radius,
+    e.hp === e.maxHp ? '#0089d9' : '#7acef3'
+  );
+
+  text(String(e.hp), e.x, e.y + 6, 18);
+}
     drawBoss();
     for (const h of hazards) crystal(h.x, h.y, 13, '#9ee5ff');
     for (const s of shots) {
