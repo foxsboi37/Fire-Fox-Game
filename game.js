@@ -205,11 +205,89 @@
     }
   }
   function crystal(x, y, r, color) {
-    g.fillStyle = color; g.strokeStyle = '#dcfaff'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(x, y-r); g.lineTo(x+r*.78, y-r*.25);
-    g.lineTo(x+r*.65, y+r*.68); g.lineTo(x, y+r);
-    g.lineTo(x-r*.65, y+r*.68); g.lineTo(x-r*.78, y-r*.25);
-    g.closePath(); g.fill(); g.stroke();
+    const topY = y - r * 1.06;
+    const botY = y + r * 1.06;
+    const upperW = r * 0.82;
+    const lowerW = r * 0.64;
+    const midY = y - r * 0.08;
+    const lowerMidY = y + r * 0.62;
+
+    g.save();
+
+    // Soft icy aura behind larger crystals
+    if (r >= 16) {
+      const glow = g.createRadialGradient(x, y, r * 0.2, x, y, r * 1.35);
+      glow.addColorStop(0, 'rgba(164, 240, 255, 0.24)');
+      glow.addColorStop(1, 'rgba(164, 240, 255, 0)');
+      g.fillStyle = glow;
+      g.beginPath();
+      g.arc(x, y, r * 1.35, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Left (lit) half
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(x, topY);
+    g.lineTo(x - upperW, midY);
+    g.lineTo(x - lowerW, lowerMidY);
+    g.lineTo(x, botY);
+    g.closePath();
+    g.fill();
+
+    // Right (shaded) half
+    g.fillStyle = 'rgba(7, 26, 52, 0.28)';
+    g.beginPath();
+    g.moveTo(x, topY);
+    g.lineTo(x + upperW, midY);
+    g.lineTo(x + lowerW, lowerMidY);
+    g.lineTo(x, botY);
+    g.closePath();
+    g.fill();
+
+    // Inner bright facet along left-upper plane
+    g.fillStyle = 'rgba(224, 252, 255, 0.22)';
+    g.beginPath();
+    g.moveTo(x, topY + r * 0.14);
+    g.lineTo(x - upperW * 0.68, midY);
+    g.lineTo(x, y + r * 0.22);
+    g.closePath();
+    g.fill();
+
+    // Internal crystal facet lines
+    g.strokeStyle = 'rgba(225, 252, 255, 0.45)';
+    g.lineWidth = Math.max(1, r * 0.05);
+    g.beginPath();
+    g.moveTo(x, topY);
+    g.lineTo(x, botY);
+    g.moveTo(x - upperW, midY);
+    g.lineTo(x, y + r * 0.22);
+    g.lineTo(x + upperW, midY);
+    g.stroke();
+
+    // Crisp specular highlight streak
+    g.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    g.lineWidth = Math.max(1.2, r * 0.07);
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x - upperW * 0.46, midY - r * 0.25);
+    g.lineTo(x - upperW * 0.24, midY + r * 0.35);
+    g.stroke();
+
+    // Outer frosty rim
+    g.strokeStyle = '#e8fcff';
+    g.lineWidth = r >= 40 ? 2.5 : 1.8;
+    g.beginPath();
+    g.moveTo(x, topY);
+    g.lineTo(x + upperW, midY);
+    g.lineTo(x + lowerW, lowerMidY);
+    g.lineTo(x, botY);
+    g.lineTo(x - lowerW, lowerMidY);
+    g.lineTo(x - upperW, midY);
+    g.closePath();
+    g.stroke();
+
+    g.restore();
   }
   function drawFox() {
     const x = shrine.x;
