@@ -28,7 +28,7 @@
   const keys = new Set();
   let mode = 'menu', level = 0, wave = 0, lives = 3, score = 0;
   let aim = { x: W / 2, y: 320 }, enemies = [], shots = [], hazards = [], powerups = [], boss = null;
-  let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0;
+  let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0, bossBreath = 0;
   let rapidUntil = 0, twinUntil = 0, shieldActive = false, novaWave = null;
   let notice = '', noticeUntil = 0;
   const bg = new Image();
@@ -49,7 +49,7 @@
   function reset() {
     keys.clear(); level = 0; wave = 0; lives = 3; score = 0; clock = 0;
     aim = { x: W / 2, y: 320 }; enemies = []; shots = []; hazards = []; powerups = [];
-    boss = null; nextWave = null; shootCooldown = 0; notice = '';
+    boss = null; nextWave = null; shootCooldown = 0; bossBreath = 0; notice = '';
     rapidUntil = 0; twinUntil = 0; shieldActive = false; novaWave = null;
     startWave();
   }
@@ -69,7 +69,7 @@
     level = LEVELS.length; wave = 1;
     enemies = []; shots = []; hazards = []; powerups = []; nextWave = null;
     boss = { x: W / 2, y: 175, hp: 100, maxHp: 100, phase: 0 };
-    bossAttack = 2.5; mode = 'bossIntro';
+    bossAttack = 2.5; bossBreath = 0; mode = 'bossIntro';
   }
   function spawnPowerup(x, y) {
     if (Math.random() > 0.38) return;
@@ -164,6 +164,7 @@
   function update(dt) {
     if (mode !== 'playing') return;
     clock += dt;
+    if (bossBreath > 0) bossBreath = Math.max(0, bossBreath - dt);
     if (novaWave) {
       novaWave.radius += 1450 * dt;
       if (novaWave.radius >= novaWave.maxRadius) novaWave = null;
@@ -247,6 +248,7 @@
           hazards.push({ x: boss.x + (i - (count - 1) / 2) * 48,
             y: boss.y + 74, vy: boss.hp <= 35 ? 210 : 160 });
         }
+        bossBreath = 0.45;
         bossAttack = boss.hp <= 35 ? 2 : boss.hp <= 70 ? 2.7 : 3.5;
       }
     }
@@ -649,18 +651,32 @@
   }
   function drawBoss() {
     if (!boss) return;
-    const x = boss.x, y = boss.y;
-    const pulse = 0.85 + Math.sin(boss.phase * 4.2) * 0.15;
+    const windup = bossAttack > 0 && bossAttack < 0.45 ? (0.45 - bossAttack) / 0.45 : 0;
+    const lunge = bossBreath > 0 ? Math.sin((bossBreath / 0.45) * Math.PI) * 14 : windup * 8;
+    const breathPulse = Math.sin(boss.phase * 5.2) * 3;
+    const x = boss.x;
+    const y = boss.y + lunge;
+    const pulse = 0.85 + Math.sin(boss.phase * 4.2) * 0.15 + windup * 0.25;
 
     g.save();
 
+    // Frost breath exhale wave when attacking
+    if (bossBreath > 0) {
+      const progress = 1 - bossBreath / 0.45;
+      g.strokeStyle = `rgba(168, 244, 255, ${(1 - progress) * 0.85})`;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(x, y + 48, 18 + progress * 44, Math.PI * 0.15, Math.PI * 0.85);
+      g.stroke();
+    }
+
     // Glacial aura behind the Ice Wolf
-    const frostAura = g.createRadialGradient(x, y - 10, 18, x, y - 10, 125);
-    frostAura.addColorStop(0, `rgba(92, 224, 255, ${0.26 * pulse})`);
+    const frostAura = g.createRadialGradient(x, y - 10, 18, x, y - 10, 125 + breathPulse);
+    frostAura.addColorStop(0, `rgba(92, 224, 255, ${0.28 * pulse})`);
     frostAura.addColorStop(1, 'rgba(92, 224, 255, 0)');
     g.fillStyle = frostAura;
     g.beginPath();
-    g.arc(x, y - 10, 125, 0, Math.PI * 2);
+    g.arc(x, y - 10, 125 + breathPulse, 0, Math.PI * 2);
     g.fill();
 
     // Crystalline wolf ears + inner frost shards
@@ -783,7 +799,7 @@
 
     g.restore();
 
-    text('ICE WOLF', x, y + 95, 17);
+    text('ICE WOLF', boss.x, boss.y + 95, 17);
     g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
     g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
     g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
