@@ -31,11 +31,24 @@
   let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0, bossBreath = 0;
   let rapidUntil = 0, twinUntil = 0, shieldActive = false, novaWave = null;
   let notice = '', noticeUntil = 0, muted = false, audioCtx = null;
+
   const bg = new Image();
   let bgReady = false;
   bg.onload = () => { bgReady = true; };
   bg.onerror = () => { bgReady = false; };
   bg.src = './assets/background.png';
+
+  const foxImg = new Image();
+  let foxReady = false;
+  foxImg.onload = () => { foxReady = true; };
+  foxImg.onerror = () => { foxReady = false; };
+  foxImg.src = './assets/fox-shrine.png';
+
+  const wolfImg = new Image();
+  let wolfReady = false;
+  wolfImg.onload = () => { wolfReady = true; };
+  wolfImg.onerror = () => { wolfReady = false; };
+  wolfImg.src = './assets/ice-wolf.png';
 
   function unlockAudio() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -476,13 +489,35 @@
     g.stroke();
     g.restore();
   }
+  function drawShieldArc(x, y) {
+    if (!shieldActive) return;
+    g.save();
+    g.strokeStyle = '#6ef2be';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(x, y - 12, 98, Math.PI * 1.08, Math.PI * 1.92);
+    g.stroke();
+    g.restore();
+  }
   function drawFox() {
     const x = shrine.x;
     const y = shrine.y;
+
+    if (foxReady && foxImg.width && foxImg.height) {
+      g.save();
+      g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      g.beginPath();
+      g.ellipse(x, y + 53, 96, 10, 0, 0, Math.PI * 2);
+      g.fill();
+      g.drawImage(foxImg, x - 96, y - 102, 192, 156);
+      g.restore();
+      drawShieldArc(x, y);
+      return;
+    }
+
     const time = performance.now() * 0.008;
     const pulse = 0.85 + Math.sin(time * 0.8) * 0.15;
 
-    // Ground shadow + warm spirit aura
     g.save();
     g.fillStyle = 'rgba(0, 0, 0, 0.35)';
     g.beginPath();
@@ -498,18 +533,15 @@
     g.fill();
     g.restore();
 
-    // Shrine foundation
     g.fillStyle = '#24303b';
     g.fillRect(x - 78, y + 18, 156, 24);
 
     g.fillStyle = '#394958';
     g.fillRect(x - 88, y + 40, 176, 12);
 
-    // Golden foundation trim
     g.fillStyle = '#d99832';
     g.fillRect(x - 78, y + 18, 156, 4);
 
-    // Shrine gate pillars + right-side shading
     g.fillStyle = '#a92d18';
     g.fillRect(x - 66, y - 62, 16, 82);
     g.fillRect(x + 50, y - 62, 16, 82);
@@ -518,19 +550,16 @@
     g.fillRect(x - 55, y - 62, 5, 82);
     g.fillRect(x + 61, y - 62, 5, 82);
 
-    // Gold pillar decorations
     g.fillStyle = '#e8a843';
     g.fillRect(x - 69, y - 57, 22, 6);
     g.fillRect(x + 47, y - 57, 22, 6);
 
-    // Shrine upper crossbeam + top highlight
     g.fillStyle = '#731b12';
     g.fillRect(x - 81, y - 78, 162, 17);
 
     g.fillStyle = '#9c281a';
     g.fillRect(x - 81, y - 78, 162, 3);
 
-    // Roof
     g.fillStyle = '#b8371c';
     g.beginPath();
     g.moveTo(x - 90, y - 78);
@@ -539,7 +568,6 @@
     g.closePath();
     g.fill();
 
-    // Subtle right-slope roof shade
     g.fillStyle = 'rgba(20, 8, 6, 0.22)';
     g.beginPath();
     g.moveTo(x, y - 102);
@@ -548,7 +576,6 @@
     g.closePath();
     g.fill();
 
-    // Golden roof trim
     g.strokeStyle = '#ffbc53';
     g.lineWidth = 4;
     g.beginPath();
@@ -557,7 +584,6 @@
     g.lineTo(x + 90, y - 78);
     g.stroke();
 
-    // Central shrine platform with glowing flame crest
     g.fillStyle = '#4c2520';
     g.fillRect(x - 39, y - 10, 78, 29);
 
@@ -569,7 +595,6 @@
     g.arc(x, y + 3, 18, 0, Math.PI * 2);
     g.fill();
 
-    // Fox ears + warm inner ear lining
     g.fillStyle = '#f07820';
 
     g.beginPath();
@@ -601,7 +626,6 @@
     g.closePath();
     g.fill();
 
-    // Fox head
     g.fillStyle = '#ff922b';
     g.beginPath();
     g.moveTo(x - 31, y - 16);
@@ -613,7 +637,6 @@
     g.closePath();
     g.fill();
 
-    // Subtle right-side head shade
     g.fillStyle = 'rgba(56, 20, 8, 0.16)';
     g.beginPath();
     g.moveTo(x + 4, y - 29);
@@ -624,7 +647,6 @@
     g.closePath();
     g.fill();
 
-    // White fox cheeks & muzzle bridge
     g.fillStyle = '#fff0d4';
     g.beginPath();
     g.moveTo(x - 25, y - 1);
@@ -636,7 +658,6 @@
     g.closePath();
     g.fill();
 
-    // Fox eyes with glowing amber iris & glint
     g.fillStyle = '#17120d';
     g.fillRect(x - 18, y - 13, 9, 5);
     g.fillRect(x + 9, y - 13, 9, 5);
@@ -649,31 +670,26 @@
     g.fillRect(x - 16, y - 13, 2, 2);
     g.fillRect(x + 11, y - 13, 2, 2);
 
-    // Fox nose
     g.fillStyle = '#38201b';
     g.beginPath();
     g.arc(x, y + 8, 4.5, 0, Math.PI * 2);
     g.fill();
 
-    // Fire braziers with subtle flame flicker
     for (let i = 0; i < 2; i++) {
       const offset = i === 0 ? -74 : 74;
       const bx = x + offset;
       const sway = Math.sin(time + i * 1.7) * 2.2;
       const tipLift = Math.cos(time * 1.4 + i) * 2.5;
 
-      // Stone pedestal
       g.fillStyle = '#414955';
       g.fillRect(bx - 12, y + 1, 24, 22);
 
       g.fillStyle = '#2d333c';
       g.fillRect(bx + 5, y + 1, 7, 22);
 
-      // Fire bowl
       g.fillStyle = '#a74b20';
       g.fillRect(bx - 17, y - 5, 34, 9);
 
-      // Outer flame
       g.fillStyle = '#ff7518';
       g.beginPath();
       g.moveTo(bx - 11, y - 5);
@@ -684,7 +700,6 @@
       g.closePath();
       g.fill();
 
-      // Inner flame
       g.fillStyle = '#ffd65c';
       g.beginPath();
       g.moveTo(bx - 5, y - 5);
@@ -694,17 +709,8 @@
       g.fill();
     }
 
-    if (shieldActive) {
-      g.save();
-      g.strokeStyle = '#6ef2be';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(x, y - 12, 98, Math.PI * 1.08, Math.PI * 1.92);
-      g.stroke();
-      g.restore();
-    }
+    drawShieldArc(x, y);
 
-    // Shrine nameplate
     g.fillStyle = '#241a19';
     g.fillRect(x - 37, y + 27, 74, 20);
 
@@ -714,13 +720,37 @@
 
     text('FIRE FOX', x, y + 42, 12, '#ffd68a');
   }
+  function drawBossBar() {
+    g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
+    g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
+    g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
+    text(`BOSS ${boss.hp}/100`, W/2, 85, 16);
+  }
   function drawBoss() {
     if (!boss) return;
     const windup = bossAttack > 0 && bossAttack < 0.45 ? (0.45 - bossAttack) / 0.45 : 0;
     const lunge = bossBreath > 0 ? Math.sin((bossBreath / 0.45) * Math.PI) * 14 : windup * 8;
-    const breathPulse = Math.sin(boss.phase * 5.2) * 3;
     const x = boss.x;
     const y = boss.y + lunge;
+
+    if (wolfReady && wolfImg.width && wolfImg.height) {
+      g.save();
+      if (bossBreath > 0) {
+        const progress = 1 - bossBreath / 0.45;
+        g.strokeStyle = `rgba(168, 244, 255, ${(1 - progress) * 0.85})`;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(x, y + 48, 18 + progress * 44, Math.PI * 0.15, Math.PI * 0.85);
+        g.stroke();
+      }
+      g.drawImage(wolfImg, x - 95, y - 105, 190, 190);
+      g.restore();
+      text('ICE WOLF', boss.x, boss.y + 95, 17);
+      drawBossBar();
+      return;
+    }
+
+    const breathPulse = Math.sin(boss.phase * 5.2) * 3;
     const pulse = 0.85 + Math.sin(boss.phase * 4.2) * 0.15 + windup * 0.25;
 
     g.save();
@@ -857,10 +887,7 @@
     g.restore();
 
     text('ICE WOLF', boss.x, boss.y + 95, 17);
-    g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
-    g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
-    g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
-    text(`BOSS ${boss.hp}/100`, W/2, 85, 16);
+    drawBossBar();
   }
   function panel() {
     g.fillStyle = 'rgba(0,12,30,.94)'; g.fillRect(30,275,W-60,410);
@@ -907,7 +934,6 @@
     const info = LEVELS[level];
     panel();
     text(`LEVEL ${level+1} OF ${LEVELS.length+1}`,W/2,335,20,'#8bdfff');
-    // Fit the longest names without spilling outside the panel.
     let size = 20;
     do { g.font = `bold ${size}px Arial, sans-serif`; if (g.measureText(info.name).width <= W-95) break; size--; } while (size > 13);
     text(info.name,W/2,395,size,'#ffb347');
