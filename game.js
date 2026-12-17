@@ -109,7 +109,7 @@
       speed: Math.min(65, 19 + index * 5 + (waveNumber - 1) * 2)
     };
   }
-  function message(s, duration = 1.7) { notice = s; noticeUntil = clock + duration; }
+  function message(s, duration = 1.8) { notice = s; noticeUntil = clock + duration; }
   function reset() {
     keys.clear(); level = 0; wave = 0; lives = 3; score = 0; clock = 0;
     aim = { x: W / 2, y: 320 }; enemies = []; shots = []; hazards = []; powerups = [];
@@ -136,10 +136,10 @@
     bossAttack = 2.5; bossBreath = 0; mode = 'bossIntro';
   }
   function spawnPowerup(x, y) {
-    if (Math.random() > 0.38) return;
+    if (Math.random() > 0.45) return;
     const kinds = ['rapid', 'twin', 'ward', 'nova'];
     const type = kinds[Math.floor(Math.random() * kinds.length)];
-    powerups.push({ x, y, vy: 80, r: 15, type });
+    powerups.push({ x, y, vy: 82, r: 16, type, phase: Math.random() * Math.PI * 2 });
   }
   function triggerFoxfireNova() {
     novaWave = { x: shrine.x, y: shrine.y - 20, radius: 24, maxRadius: Math.max(W, H) };
@@ -165,7 +165,7 @@
         playVictory();
       }
     }
-    message('FOXFIRE NOVA! SCREEN CLEARED', 1.6);
+    message('FOXFIRE NOVA! SCREEN CLEARED', 1.7);
   }
   function collectPowerup(type) {
     score += 30;
@@ -176,17 +176,17 @@
     playPowerup();
     if (type === 'rapid') {
       rapidUntil = clock + 10;
-      message('RAPID EMBER! 10s FAST FIRE', 1.5);
+      message('RAPID EMBER ACTIVE! 2x FIRE RATE', 1.7);
     } else if (type === 'twin') {
       twinUntil = clock + 10;
-      message('TWIN FOXFIRE! 10s DOUBLE SHOTS', 1.5);
+      message('TWIN FOXFIRE ACTIVE! DOUBLE SHOTS', 1.7);
     } else if (type === 'ward') {
       if (lives < 5) {
         lives += 1;
-        message('SHRINE WARD! +1 LIFE', 1.5);
+        message('SHRINE WARD! +1 LIFE', 1.7);
       } else {
         shieldActive = true;
-        message('SHRINE WARD! HIT SHIELD ACTIVE', 1.5);
+        message('SHRINE WARD! HIT SHIELD ACTIVE', 1.7);
       }
     }
   }
@@ -194,30 +194,32 @@
     playDamage();
     if (shieldActive) {
       shieldActive = false;
-      message('SHIELD ABSORBED HIT!', 1.3);
+      message('SHIELD ABSORBED HIT!', 1.4);
       return;
     }
     lives = Math.max(0, lives - 1);
     if (!lives) { mode = 'gameover'; notice = ''; }
-    else message('SHRINE HIT! -1 LIFE', 1.3);
+    else message('SHRINE HIT! -1 LIFE', 1.4);
   }
-  function createShot(x, y, angleOffset = 0) {
+  function createShot(x, y, angleOffset = 0, isTwin = false) {
     const baseAngle = Math.atan2(aim.y - y, aim.x - x) + angleOffset;
     shots.push({
       x,
       y,
       vx: Math.cos(baseAngle) * 700,
       vy: Math.sin(baseAngle) * 700,
-      radius: 7
+      radius: isTwin ? 8 : 7,
+      twin: isTwin
     });
   }
   function fire() {
     const originY = shrine.y - 22;
-    if (clock < twinUntil) {
-      createShot(shrine.x - 12, originY, -0.05);
-      createShot(shrine.x + 12, originY, 0.05);
+    const hasTwin = clock < twinUntil;
+    if (hasTwin) {
+      createShot(shrine.x - 16, originY, -0.06, true);
+      createShot(shrine.x + 16, originY, 0.06, true);
     } else {
-      createShot(shrine.x, originY, 0);
+      createShot(shrine.x, originY, 0, false);
     }
     playShoot();
     shootCooldown = clock < rapidUntil ? 0.06 : 0.12;
@@ -306,8 +308,11 @@
     shots = shots.filter(s => !s.dead && s.x > -15 && s.x < W + 15 && s.y > -15 && s.y < H + 15);
 
     for (const p of powerups) {
+      p.phase += dt * 4;
       p.y += p.vy * dt;
-      if (Math.hypot(p.x - shrine.x, p.y - shrine.y) <= p.r + 48) {
+      const inShrineX = Math.abs(p.x - shrine.x) <= 92 + p.r;
+      const inShrineY = p.y + p.r >= shrine.y - 95 && p.y - p.r <= shrine.y + 56;
+      if (inShrineX && inShrineY) {
         p.collected = true;
         collectPowerup(p.type);
       } else if (p.y - p.r > H) {
@@ -454,22 +459,29 @@
   function drawPowerups() {
     for (const p of powerups) {
       const palette = p.type === 'rapid'
-        ? { fill: '#ff7b1c', label: 'R' }
+        ? { fill: '#ff7b1c', halo: 'rgba(255, 123, 28, 0.35)', label: 'R' }
         : p.type === 'twin'
-        ? { fill: '#ffbe3b', label: 'T' }
+        ? { fill: '#ffbe3b', halo: 'rgba(255, 190, 59, 0.35)', label: 'T' }
         : p.type === 'ward'
-        ? { fill: '#4ce09b', label: 'W' }
-        : { fill: '#e86bff', label: 'N' };
+        ? { fill: '#4ce09b', halo: 'rgba(76, 224, 155, 0.35)', label: 'W' }
+        : { fill: '#e86bff', halo: 'rgba(232, 107, 255, 0.38)', label: 'N' };
 
+      const pulse = 1 + Math.sin(p.phase) * 0.14;
       g.save();
+
+      g.fillStyle = palette.halo;
+      g.beginPath();
+      g.arc(p.x, p.y, p.r * 1.55 * pulse, 0, Math.PI * 2);
+      g.fill();
+
       g.fillStyle = palette.fill;
-      g.strokeStyle = '#fff3cf';
-      g.lineWidth = 2;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2.5;
       g.beginPath();
       g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      text(palette.label, p.x, p.y + 5, 14, '#141923');
+      text(palette.label, p.x, p.y + 5, 15, '#141923');
       g.restore();
     }
   }
@@ -489,14 +501,93 @@
     g.stroke();
     g.restore();
   }
-  function drawShieldArc(x, y) {
-    if (!shieldActive) return;
+  function drawPowerupVisuals(x, y) {
+    const hasRapid = clock < rapidUntil;
+    const hasTwin = clock < twinUntil;
+    const t = clock * 7;
+
+    if (hasRapid) {
+      g.save();
+      g.strokeStyle = 'rgba(255, 125, 36, 0.85)';
+      g.lineWidth = 3;
+      g.setLineDash([8, 6]);
+      g.beginPath();
+      g.arc(x, y - 16, 86 + Math.sin(t) * 2, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+
+      for (let i = 0; i < 4; i++) {
+        const ang = t + (i * Math.PI) / 2;
+        const sx = x + Math.cos(ang) * 86;
+        const sy = y - 16 + Math.sin(ang) * 86;
+        g.fillStyle = '#ff9e3d';
+        g.beginPath();
+        g.arc(sx, sy, 4.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+
+    if (hasTwin) {
+      g.save();
+      for (const side of [-1, 1]) {
+        const fx = x + side * 96;
+        const fy = y - 18 + Math.sin(t + side) * 4;
+        g.fillStyle = '#ffbe3b';
+        g.strokeStyle = '#fff2be';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(fx, fy - 12);
+        g.lineTo(fx + 8, fy);
+        g.lineTo(fx, fy + 10);
+        g.lineTo(fx - 8, fy);
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    if (shieldActive) {
+      g.save();
+      g.strokeStyle = '#6ef2be';
+      g.fillStyle = 'rgba(110, 242, 190, 0.10)';
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(x, y - 12, 102, Math.PI * 1.04, Math.PI * 1.96);
+      g.stroke();
+      g.beginPath();
+      g.arc(x, y - 12, 102, Math.PI * 1.04, Math.PI * 1.96);
+      g.lineTo(x + 102, y + 48);
+      g.lineTo(x - 102, y + 48);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+  }
+  function drawActiveBuffBar() {
+    if (mode === 'menu') return;
+    const pills = [];
+    if (clock < rapidUntil) pills.push({ label: `RAPID ${(rapidUntil - clock).toFixed(1)}s`, color: '#ff9436' });
+    if (clock < twinUntil) pills.push({ label: `TWIN ${(twinUntil - clock).toFixed(1)}s`, color: '#ffd15c' });
+    if (shieldActive) pills.push({ label: 'SHIELD ON', color: '#6ef2be' });
+    if (!pills.length) return;
+
+    const barW = Math.min(W - 36, pills.length * 145 + 16);
+    const barX = (W - barW) / 2;
+    const barY = 74;
+
     g.save();
-    g.strokeStyle = '#6ef2be';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(x, y - 12, 98, Math.PI * 1.08, Math.PI * 1.92);
-    g.stroke();
+    g.fillStyle = 'rgba(6, 18, 36, 0.85)';
+    g.strokeStyle = 'rgba(255, 214, 120, 0.55)';
+    g.lineWidth = 1.5;
+    g.fillRect(barX, barY, barW, 28);
+    g.strokeRect(barX, barY, barW, 28);
+
+    const step = barW / pills.length;
+    pills.forEach((p, idx) => {
+      text(p.label, barX + step * (idx + 0.5), barY + 19, 13, p.color);
+    });
     g.restore();
   }
   function drawFox() {
@@ -511,7 +602,7 @@
       g.fill();
       g.drawImage(foxImg, x - 96, y - 102, 192, 156);
       g.restore();
-      drawShieldArc(x, y);
+      drawPowerupVisuals(x, y);
       return;
     }
 
@@ -709,7 +800,7 @@
       g.fill();
     }
 
-    drawShieldArc(x, y);
+    drawPowerupVisuals(x, y);
 
     g.fillStyle = '#241a19';
     g.fillRect(x - 37, y + 27, 74, 20);
@@ -971,16 +1062,10 @@
     text(`LEVEL ${level === LEVELS.length ? 'BOSS' : `${level+1}/${LEVELS.length+1}`}`,18,28,19,'#c8efff','left');
     text(`SCORE ${score}`,W-18,28,19,'#ffc078','right');
     text(`LIVES ${'♥'.repeat(lives)}${muted ? ' · MUTE' : ''}`,18,54,17,'#ff9695','left');
-    const buffs = [];
-    if (clock < rapidUntil) buffs.push(`RAPID ${(rapidUntil - clock).toFixed(1)}s`);
-    if (clock < twinUntil) buffs.push(`TWIN ${(twinUntil - clock).toFixed(1)}s`);
-    if (shieldActive) buffs.push('SHIELD');
-    if (buffs.length && mode !== 'menu') {
-      text(buffs.join(' · '), W / 2, 54, 14, '#ffe18c');
-    }
     if (level < LEVELS.length && mode !== 'menu') {
       text(`WAVE ${wave}/${difficulty(level,Math.max(1,wave)).waves}`,W-18,54,16,'#d8faff','right');
     }
+    drawActiveBuffBar();
     for (const e of enemies) {
       crystal(e.x,e.y,e.radius,e.hp===e.maxHp?'#0089d9':'#7acef3');
       text(String(e.hp),e.x,e.y+6,18);
@@ -991,7 +1076,11 @@
     drawNovaWave();
     for (const s of shots) {
       g.beginPath(); g.arc(s.x,s.y,s.radius,0,Math.PI*2);
-      g.fillStyle='#ffa12a';g.fill();g.strokeStyle='#ffe8a3';g.lineWidth=2;g.stroke();
+      g.fillStyle = s.twin ? '#ffd15c' : '#ffa12a';
+      g.fill();
+      g.strokeStyle = '#fff3c4';
+      g.lineWidth = s.twin ? 2.5 : 2;
+      g.stroke();
     }
     drawFox();
     if (mode === 'playing' || mode === 'paused') {
@@ -1004,7 +1093,8 @@
       g.moveTo(aim.x,aim.y+9);g.lineTo(aim.x,aim.y+25);g.stroke();
     }
     if (mode === 'playing' && notice && clock < noticeUntil) {
-      g.fillStyle='rgba(0,14,30,.73)';g.fillRect(40,420,W-80,56);
+      g.fillStyle='rgba(0,14,30,.78)';g.fillRect(40,420,W-80,56);
+      g.strokeStyle='#ffd166';g.lineWidth=1.5;g.strokeRect(40,420,W-80,56);
       text(notice,W/2,455,19,'#fef1cb');
     }
     if (mode === 'powerups') drawPowerupGuide();
