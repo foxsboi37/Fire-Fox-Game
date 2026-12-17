@@ -30,12 +30,63 @@
   let aim = { x: W / 2, y: 320 }, enemies = [], shots = [], hazards = [], powerups = [], boss = null;
   let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0, bossBreath = 0;
   let rapidUntil = 0, twinUntil = 0, shieldActive = false, novaWave = null;
-  let notice = '', noticeUntil = 0;
+  let notice = '', noticeUntil = 0, muted = false, audioCtx = null;
   const bg = new Image();
   let bgReady = false;
   bg.onload = () => { bgReady = true; };
   bg.onerror = () => { bgReady = false; };
   bg.src = './assets/background.png';
+
+  function unlockAudio() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    if (!audioCtx) audioCtx = new AudioContext();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+  function tone(freq, endFreq, duration, type = 'triangle', gainPeak = 0.08, delay = 0) {
+    if (muted) return;
+    const ctx = unlockAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+  function playShoot() { tone(520, 210, 0.065, 'triangle', 0.055); }
+  function playHit() { tone(340, 180, 0.05, 'sine', 0.045); }
+  function playShatter() {
+    tone(780, 1180, 0.08, 'sine', 0.06);
+    tone(420, 140, 0.11, 'sawtooth', 0.035, 0.02);
+  }
+  function playPowerup() {
+    tone(440, 554, 0.08, 'triangle', 0.07, 0);
+    tone(554, 659, 0.08, 'triangle', 0.07, 0.06);
+    tone(659, 880, 0.12, 'triangle', 0.08, 0.12);
+  }
+  function playNova() {
+    tone(190, 65, 0.34, 'sawtooth', 0.07, 0);
+    tone(620, 1320, 0.28, 'sine', 0.07, 0.04);
+  }
+  function playDamage() {
+    tone(165, 58, 0.24, 'sawtooth', 0.09, 0);
+    tone(110, 48, 0.26, 'square', 0.05, 0.04);
+  }
+  function playVictory() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => tone(n, n * 1.02, 0.18, 'triangle', 0.08, idx * 0.1));
+  }
 
   function difficulty(index, waveNumber) {
     return {
@@ -80,6 +131,7 @@
   function triggerFoxfireNova() {
     novaWave = { x: shrine.x, y: shrine.y - 20, radius: 24, maxRadius: Math.max(W, H) };
     hazards = [];
+    playNova();
     for (const e of enemies) {
       if (e.dead) continue;
       e.hp -= 2;
@@ -97,12 +149,18 @@
         boss = null;
         score += 1000;
         mode = 'win';
+        playVictory();
       }
     }
     message('FOXFIRE NOVA! SCREEN CLEARED', 1.6);
   }
   function collectPowerup(type) {
     score += 30;
+    if (type === 'nova') {
+      triggerFoxfireNova();
+      return;
+    }
+    playPowerup();
     if (type === 'rapid') {
       rapidUntil = clock + 10;
       message('RAPID EMBER! 10s FAST FIRE', 1.5);
@@ -117,11 +175,10 @@
         shieldActive = true;
         message('SHRINE WARD! HIT SHIELD ACTIVE', 1.5);
       }
-    } else if (type === 'nova') {
-      triggerFoxfireNova();
     }
   }
   function damage() {
+    playDamage();
     if (shieldActive) {
       shieldActive = false;
       message('SHIELD ABSORBED HIT!', 1.3);
@@ -149,6 +206,7 @@
     } else {
       createShot(shrine.x, originY, 0);
     }
+    playShoot();
     shootCooldown = clock < rapidUntil ? 0.06 : 0.12;
   }
   // Segment-circle intersection prevents fast bullets from passing through targets.
@@ -202,23 +260,30 @@
           s.dead = true; e.hp -= 1; score += 10;
           if (e.hp <= 0) {
             e.dead = true; score += 40;
+            playShatter();
             spawnPowerup(e.x, e.y);
+          } else {
+            playHit();
           }
           break;
         }
       }
       if (!s.dead && boss && intersects(s, boss, 67 + s.radius)) {
         s.dead = true; boss.hp--; score += 10;
+        playHit();
         if (boss.hp % 15 === 0 && boss.hp > 0) spawnPowerup(boss.x, boss.y + 40);
         if (boss.hp <= 0) {
           boss = null; score += 1000; mode = 'win';
+          playVictory();
           break;
         }
       }
       if (!s.dead) {
         for (const h of hazards) {
           if (!h.dead && intersects(s, h, 20)) {
-            h.dead = true; s.dead = true; score += 20; break;
+            h.dead = true; s.dead = true; score += 20;
+            playShatter();
+            break;
           }
         }
       }
@@ -660,7 +725,6 @@
 
     g.save();
 
-    // Frost breath exhale wave when attacking
     if (bossBreath > 0) {
       const progress = 1 - bossBreath / 0.45;
       g.strokeStyle = `rgba(168, 244, 255, ${(1 - progress) * 0.85})`;
@@ -670,7 +734,6 @@
       g.stroke();
     }
 
-    // Glacial aura behind the Ice Wolf
     const frostAura = g.createRadialGradient(x, y - 10, 18, x, y - 10, 125 + breathPulse);
     frostAura.addColorStop(0, `rgba(92, 224, 255, ${0.28 * pulse})`);
     frostAura.addColorStop(1, 'rgba(92, 224, 255, 0)');
@@ -679,7 +742,6 @@
     g.arc(x, y - 10, 125 + breathPulse, 0, Math.PI * 2);
     g.fill();
 
-    // Crystalline wolf ears + inner frost shards
     g.fillStyle = '#3898e8';
     g.beginPath();
     g.moveTo(x - 56, y - 34);
@@ -712,10 +774,8 @@
     g.closePath();
     g.fill();
 
-    // Sculpted crystal head & ruff
     crystal(x, y, 66, '#287ecc');
 
-    // Jagged frost cheek spikes / mane
     g.fillStyle = '#8be8ff';
     g.beginPath();
     g.moveTo(x - 62, y - 12);
@@ -735,7 +795,6 @@
     g.closePath();
     g.fill();
 
-    // Wolf snout & pale ice jaw
     g.fillStyle = '#d9f8ff';
     g.beginPath();
     g.moveTo(x - 24, y + 6);
@@ -747,7 +806,6 @@
     g.closePath();
     g.fill();
 
-    // Glowing glacial eyes + dark wolf pupils
     g.fillStyle = '#07223d';
     g.beginPath();
     g.moveTo(x - 38, y - 16);
@@ -773,7 +831,6 @@
     g.fillRect(x - 26, y - 13, 5, 6);
     g.fillRect(x + 21, y - 13, 5, 6);
 
-    // Wolf nose & twin ice fangs
     g.fillStyle = '#123254';
     g.beginPath();
     g.moveTo(x - 11, y + 24);
@@ -806,8 +863,32 @@
     text(`BOSS ${boss.hp}/100`, W/2, 85, 16);
   }
   function panel() {
-    g.fillStyle = 'rgba(0,12,30,.94)'; g.fillRect(30,300,W-60,360);
-    g.strokeStyle = '#66d9ff'; g.lineWidth = 2; g.strokeRect(30,300,W-60,360);
+    g.fillStyle = 'rgba(0,12,30,.94)'; g.fillRect(30,275,W-60,410);
+    g.strokeStyle = '#66d9ff'; g.lineWidth = 2; g.strokeRect(30,275,W-60,410);
+  }
+  function drawPowerupGuide() {
+    panel();
+    text('POWER-UPS', W / 2, 315, 26, '#8bdfff');
+    const items = [
+      { badge: 'R', fill: '#ff7b1c', title: 'RAPID EMBER', desc: '2x fire speed for 10s' },
+      { badge: 'T', fill: '#ffbe3b', title: 'TWIN FOXFIRE', desc: 'Angled double shots for 10s' },
+      { badge: 'W', fill: '#4ce09b', title: 'SHRINE WARD', desc: '+1 life (up to 5) or hit shield' },
+      { badge: 'N', fill: '#e86bff', title: 'FOXFIRE NOVA', desc: 'Clears hazards & hurts enemies' }
+    ];
+    items.forEach((item, idx) => {
+      const rowY = 365 + idx * 64;
+      g.fillStyle = item.fill;
+      g.strokeStyle = '#fff3cf';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(82, rowY, 16, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      text(item.badge, 82, rowY + 5, 15, '#141923');
+      text(item.title, 112, rowY - 5, 15, '#ffd166', 'left');
+      text(item.desc, 112, rowY + 16, 14, '#e0f4ff', 'left');
+    });
+    text('PRESS ENTER TO CONTINUE', W / 2, 652, 20, '#ffc078');
   }
   function wrappedText(value, y, size = 17) {
     const words = value.split(' '), lines = [];
@@ -825,37 +906,37 @@
   function drawLevelIntro() {
     const info = LEVELS[level];
     panel();
-    text(`LEVEL ${level+1} OF ${LEVELS.length+1}`,W/2,350,20,'#8bdfff');
+    text(`LEVEL ${level+1} OF ${LEVELS.length+1}`,W/2,335,20,'#8bdfff');
     // Fit the longest names without spilling outside the panel.
     let size = 20;
     do { g.font = `bold ${size}px Arial, sans-serif`; if (g.measureText(info.name).width <= W-95) break; size--; } while (size > 13);
-    text(info.name,W/2,405,size,'#ffb347');
-    wrappedText(info.theme,470);
-    text('PRESS ENTER TO BEGIN',W/2,610,22,'#ffd166');
+    text(info.name,W/2,395,size,'#ffb347');
+    wrappedText(info.theme,465);
+    text('PRESS ENTER TO BEGIN',W/2,635,22,'#ffd166');
   }
   function drawBossIntro() {
-    panel(); text('FINAL LEVEL',W/2,365,24,'#8bdfff');
-    text('THE ICE WOLF',W/2,430,36);
-    text('Face the ancient ruler of winter',W/2,490,19,'#c9eaff');
-    text('Defeat the Ice Wolf to save the shrine!',W/2,530,17,'#ffb347');
-    text('PRESS ENTER TO BEGIN',W/2,605,22,'#ffd166');
+    panel(); text('FINAL LEVEL',W/2,345,24,'#8bdfff');
+    text('THE ICE WOLF',W/2,415,36);
+    text('Face the ancient ruler of winter',W/2,480,19,'#c9eaff');
+    text('Defeat the Ice Wolf to save the shrine!',W/2,525,17,'#ffb347');
+    text('PRESS ENTER TO BEGIN',W/2,630,22,'#ffd166');
   }
   function overlay() {
     panel();
     if (mode === 'menu') {
-      text('FIRE FOX',W/2,372,36,'#ffa64b'); text('VS ICE WOLF',W/2,412,32,'#a5eaff');
-      text('FROZEN SIEGE',W/2,447,20);
-      text(`${LEVELS.length+1} LEVELS · FINAL BOSS`,W/2,494,17,'#d7eeff');
-      text('ARROW KEYS: MOVE AIM',W/2,532,18);
-      text('SPACE: HOLD TO SHOOT',W/2,561,18);
-      text('PRESS ENTER TO START',W/2,602,21,'#ffc078');
+      text('FIRE FOX',W/2,345,36,'#ffa64b'); text('VS ICE WOLF',W/2,388,32,'#a5eaff');
+      text('FROZEN SIEGE',W/2,426,20);
+      text(`${LEVELS.length+1} LEVELS · FINAL BOSS`,W/2,475,17,'#d7eeff');
+      text('ARROW KEYS: MOVE AIM',W/2,518,18);
+      text('SPACE: HOLD TO SHOOT · M: MUTE',W/2,550,17);
+      text('PRESS ENTER FOR POWER-UPS & START',W/2,625,19,'#ffc078');
     } else if (mode === 'paused') {
       text('PAUSED',W/2,433,45,'#bdeafc'); text('PRESS P TO RESUME',W/2,510,22);
     } else {
-      text(mode === 'win' ? 'VICTORY!' : 'GAME OVER', W/2,425,43, mode === 'win' ? '#90ffb2' : '#ff9c87');
-      text(mode === 'win' ? 'THE ICE WOLF IS DEFEATED' : 'THE SHRINE HAS FALLEN',W/2,480,19);
-      text(`FINAL SCORE: ${score}`,W/2,526,24,'#ffd58b');
-      text('PRESS ENTER TO PLAY AGAIN',W/2,582,20);
+      text(mode === 'win' ? 'VICTORY!' : 'GAME OVER', W/2,410,43, mode === 'win' ? '#90ffb2' : '#ff9c87');
+      text(mode === 'win' ? 'THE ICE WOLF IS DEFEATED' : 'THE SHRINE HAS FALLEN',W/2,470,19);
+      text(`FINAL SCORE: ${score}`,W/2,520,24,'#ffd58b');
+      text('PRESS ENTER TO PLAY AGAIN',W/2,605,20);
     }
   }
   function draw() {
@@ -863,7 +944,7 @@
     g.fillStyle = 'rgba(5,12,26,.77)'; g.fillRect(0,0,W,66);
     text(`LEVEL ${level === LEVELS.length ? 'BOSS' : `${level+1}/${LEVELS.length+1}`}`,18,28,19,'#c8efff','left');
     text(`SCORE ${score}`,W-18,28,19,'#ffc078','right');
-    text(`LIVES ${'♥'.repeat(lives)}`,18,54,17,'#ff9695','left');
+    text(`LIVES ${'♥'.repeat(lives)}${muted ? ' · MUTE' : ''}`,18,54,17,'#ff9695','left');
     const buffs = [];
     if (clock < rapidUntil) buffs.push(`RAPID ${(rapidUntil - clock).toFixed(1)}s`);
     if (clock < twinUntil) buffs.push(`TWIN ${(twinUntil - clock).toFixed(1)}s`);
@@ -900,7 +981,8 @@
       g.fillStyle='rgba(0,14,30,.73)';g.fillRect(40,420,W-80,56);
       text(notice,W/2,455,19,'#fef1cb');
     }
-    if (mode === 'intro') drawLevelIntro();
+    if (mode === 'powerups') drawPowerupGuide();
+    else if (mode === 'intro') drawLevelIntro();
     else if (mode === 'bossIntro') drawBossIntro();
     else if (mode !== 'playing') overlay();
   }
@@ -910,10 +992,18 @@
     update(dt);draw();requestAnimationFrame(frame);
   }
   window.addEventListener('keydown', e => {
+    unlockAudio();
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
-    if (e.repeat && (e.code === 'Enter' || e.code === 'KeyP')) return;
+    if (e.repeat && (e.code === 'Enter' || e.code === 'KeyP' || e.code === 'KeyM')) return;
+    if (e.code === 'KeyM') {
+      muted = !muted;
+      message(muted ? 'SOUND MUTED' : 'SOUND ON', 1.0);
+      return;
+    }
     if (e.code === 'Enter') {
-      if (['menu','win','gameover'].includes(mode)) reset();
+      if (mode === 'menu') mode = 'powerups';
+      else if (mode === 'powerups') reset();
+      else if (['win','gameover'].includes(mode)) reset();
       else if (mode === 'intro' || mode === 'bossIntro') {
         mode = 'playing';shootCooldown = 0; keys.delete('Space');
       }
