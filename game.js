@@ -1,0 +1,350 @@
+'use strict';
+// Fire Fox vs Ice Wolf: Frozen Siege. Desktop keyboard-only, no dependencies.
+(() => {
+  const canvas = document.getElementById('game');
+  if (!canvas || !canvas.getContext) return;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const W = canvas.width, H = canvas.height;
+  const shrine = { x: W / 2, y: H - 95 };
+  const LEVELS = [
+    { name: 'FROZEN AWAKENING', theme: 'The first frost spreads across the ancient battlefield.' },
+    { name: 'CRYSTAL STORM', theme: 'Ice crystals descend through violent snowstorms.' },
+    { name: 'FROZEN FORTRESS', theme: 'Ancient frozen defenses guard the path forward.' },
+    { name: 'GLACIER VALLEY', theme: 'Towering glaciers surround a treacherous valley.' },
+    { name: 'FROSTBITE PASS', theme: 'Bitter winds sweep through a narrow mountain passage.' },
+    { name: 'THE FROZEN KINGDOM', theme: 'A kingdom lies buried beneath eternal snow.' },
+    { name: 'SHIVERING WOODS', theme: 'Haunted trees conceal dangerous icy creatures.' },
+    { name: 'FROSTFANG CANYON', theme: 'Jagged ice formations rise from a deadly canyon.' },
+    { name: 'THE CRYSTAL LABYRINTH', theme: 'An ancient maze of glowing ice crystals.' },
+    { name: 'BLIZZARD RIDGE', theme: 'Relentless blizzards cover the mountain peaks.' },
+    { name: 'SHATTERED GLACIER', theme: 'A fractured glacier reveals ancient powers.' },
+    { name: 'THE FROZEN ABYSS', theme: 'A dark abyss filled with supernatural frost.' },
+    { name: "WINTER'S CURSE", theme: 'An ancient curse strengthens the enemy.' },
+    { name: 'THE ICEBOUND CITADEL', theme: 'The fortified heart of the frozen empire.' },
+    { name: 'ETERNAL FROST', theme: 'The coldest territory of the frozen wasteland.' },
+    { name: "THE WOLF KING'S DOMAIN", theme: 'The forbidden territory of the Ice Wolf.' }
+  ];
+  const keys = new Set();
+  let mode = 'menu', level = 0, wave = 0, lives = 3, score = 0;
+  let aim = { x: W / 2, y: 320 }, enemies = [], shots = [], hazards = [], boss = null;
+  let clock = 0, last = 0, nextWave = null, shootCooldown = 0, bossAttack = 0;
+  let notice = '', noticeUntil = 0;
+  const bg = new Image();
+  let bgReady = false;
+  bg.onload = () => { bgReady = true; };
+  bg.onerror = () => { bgReady = false; };
+  bg.src = './assets/background.png';
+
+  function difficulty(index, waveNumber) {
+    return {
+      waves: Math.min(6, 3 + Math.floor(index / 2)),
+      count: Math.min(10, 3 + index + Math.floor((waveNumber - 1) / 2)),
+      hp: Math.min(10, 1 + Math.floor(index / 2) + Math.floor((waveNumber - 1) / 3)),
+      speed: Math.min(65, 19 + index * 5 + (waveNumber - 1) * 2)
+    };
+  }
+  function message(s, duration = 1.7) { notice = s; noticeUntil = clock + duration; }
+  function reset() {
+    keys.clear(); level = 0; wave = 0; lives = 3; score = 0; clock = 0;
+    aim = { x: W / 2, y: 320 }; enemies = []; shots = []; hazards = [];
+    boss = null; nextWave = null; shootCooldown = 0; notice = '';
+    startWave();
+  }
+  function startWave() {
+    wave += 1;
+    const cfg = difficulty(level, wave);
+    enemies = []; shots = []; hazards = []; boss = null; nextWave = null;
+    for (let i = 0; i < cfg.count; i++) {
+      const col = i % 5, row = Math.floor(i / 5);
+      enemies.push({ x: 80 + col * 95, y: 140 + row * 76, radius: 22,
+        hp: cfg.hp, maxHp: cfg.hp, speed: cfg.speed, phase: i * 1.7 });
+    }
+    if (wave === 1) mode = 'intro';
+    else { mode = 'playing'; message(`WAVE ${wave}/${cfg.waves}`, 1.6); }
+  }
+  function startBoss() {
+    level = LEVELS.length; wave = 1;
+    enemies = []; shots = []; hazards = []; nextWave = null;
+    boss = { x: W / 2, y: 175, hp: 100, maxHp: 100, phase: 0 };
+    bossAttack = 2.5; mode = 'bossIntro';
+  }
+  function damage() {
+    lives = Math.max(0, lives - 1);
+    if (!lives) { mode = 'gameover'; notice = ''; }
+    else message('SHRINE HIT! -1 LIFE', 1.3);
+  }
+  function fire() {
+    const dx = aim.x - shrine.x, dy = aim.y - shrine.y;
+    const magnitude = Math.hypot(dx, dy) || 1;
+    shots.push({ x: shrine.x, y: shrine.y - 22,
+      vx: dx / magnitude * 700, vy: dy / magnitude * 700, radius: 7 });
+    shootCooldown = 0.12;
+  }
+  // Segment-circle intersection prevents fast bullets from passing through targets.
+  function intersects(s, target, radius) {
+    const dx = s.x - s.px, dy = s.y - s.py;
+    const lengthSq = dx * dx + dy * dy;
+    const amount = lengthSq ? Math.max(0, Math.min(1,
+      ((target.x - s.px) * dx + (target.y - s.py) * dy) / lengthSq)) : 0;
+    const x = s.px + amount * dx - target.x;
+    const y = s.py + amount * dy - target.y;
+    return x * x + y * y <= radius * radius;
+  }
+  function update(dt) {
+    if (mode !== 'playing') return;
+    clock += dt;
+    const step = 360 * dt;
+    if (keys.has('ArrowLeft')) aim.x -= step;
+    if (keys.has('ArrowRight')) aim.x += step;
+    if (keys.has('ArrowUp')) aim.y -= step;
+    if (keys.has('ArrowDown')) aim.y += step;
+    aim.x = Math.max(24, Math.min(W - 24, aim.x));
+    aim.y = Math.max(84, Math.min(shrine.y - 90, aim.y));
+    shootCooldown -= dt;
+    if (keys.has('Space') && shootCooldown <= 0) fire();
+
+    for (const s of shots) {
+      s.px = s.x; s.py = s.y;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+    }
+    for (const e of enemies) {
+      e.phase += dt;
+      e.x += Math.sin(e.phase * 1.7) * 18 * dt;
+      e.y += e.speed * dt;
+      if (e.y + e.radius >= shrine.y - 27) {
+        e.dead = true;
+        damage();
+        if (mode !== 'playing') break;
+      }
+    }
+    if (mode !== 'playing') return;
+
+    for (const s of shots) {
+      if (s.dead) continue;
+      for (const e of enemies) {
+        if (!e.dead && intersects(s, e, e.radius + s.radius)) {
+          s.dead = true; e.hp -= 1; score += 10;
+          if (e.hp <= 0) { e.dead = true; score += 40; }
+          break;
+        }
+      }
+      if (!s.dead && boss && intersects(s, boss, 67 + s.radius)) {
+        s.dead = true; boss.hp--; score += 10;
+        if (boss.hp <= 0) {
+          boss = null; score += 1000; mode = 'win';
+          break;
+        }
+      }
+      if (!s.dead) {
+        for (const h of hazards) {
+          if (!h.dead && intersects(s, h, 20)) {
+            h.dead = true; s.dead = true; score += 20; break;
+          }
+        }
+      }
+    }
+    if (mode !== 'playing') return;
+    enemies = enemies.filter(e => !e.dead);
+    shots = shots.filter(s => !s.dead && s.x > -15 && s.x < W + 15 && s.y > -15 && s.y < H + 15);
+
+    if (boss) {
+      boss.phase += dt;
+      boss.x = W / 2 + Math.sin(boss.phase * (boss.hp <= 35 ? 1.4 : 0.85)) * 155;
+      bossAttack -= dt;
+      if (bossAttack <= 0) {
+        const count = boss.hp <= 35 ? 3 : boss.hp <= 70 ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          hazards.push({ x: boss.x + (i - (count - 1) / 2) * 48,
+            y: boss.y + 74, vy: boss.hp <= 35 ? 210 : 160 });
+        }
+        bossAttack = boss.hp <= 35 ? 2 : boss.hp <= 70 ? 2.7 : 3.5;
+      }
+    }
+    for (const h of hazards) {
+      if (h.dead) continue;
+      h.y += h.vy * dt;
+      if (h.y >= shrine.y - 8) {
+        h.dead = true;
+        if (Math.abs(h.x - shrine.x) < 43) damage();
+        if (mode !== 'playing') break;
+      }
+    }
+    if (mode !== 'playing') return;
+    hazards = hazards.filter(h => !h.dead);
+    if (level < LEVELS.length && enemies.length === 0) {
+      if (nextWave === null) nextWave = clock + 1.1;
+      if (clock >= nextWave) {
+        const cfg = difficulty(level, wave);
+        if (wave < cfg.waves) startWave();
+        else if (level < LEVELS.length - 1) {
+          level++; wave = 0; lives = Math.min(5, lives + 1); startWave();
+        } else startBoss();
+      }
+    }
+  }
+  function text(value, x, y, size = 20, color = '#fff', align = 'center') {
+    g.fillStyle = color; g.font = `bold ${size}px Arial, sans-serif`;
+    g.textAlign = align; g.fillText(value, x, y);
+  }
+  function background() {
+    if (bgReady && bg.width && bg.height) {
+      const scale = Math.max(W / bg.width, H / bg.height);
+      const w = bg.width * scale, h = bg.height * scale;
+      g.drawImage(bg, (W - w) / 2, (H - h) / 2, w, h);
+    } else {
+      const gradient = g.createLinearGradient(0, H, W, 0);
+      gradient.addColorStop(0, '#6b200c'); gradient.addColorStop(0.48, '#182b42');
+      gradient.addColorStop(1, '#0a79af');
+      g.fillStyle = gradient; g.fillRect(0, 0, W, H);
+    }
+    g.fillStyle = 'rgba(2,10,22,.56)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(180,229,255,.09)'; g.lineWidth = 1;
+    for (let x = 40; x < W; x += 60) {
+      g.beginPath(); g.moveTo(x, 78); g.lineTo(x, 835); g.stroke();
+    }
+  }
+  function crystal(x, y, r, color) {
+    g.fillStyle = color; g.strokeStyle = '#dcfaff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x, y-r); g.lineTo(x+r*.78, y-r*.25);
+    g.lineTo(x+r*.65, y+r*.68); g.lineTo(x, y+r);
+    g.lineTo(x-r*.65, y+r*.68); g.lineTo(x-r*.78, y-r*.25);
+    g.closePath(); g.fill(); g.stroke();
+  }
+  function drawFox() {
+    g.fillStyle = '#ed7c1a'; g.beginPath();
+    g.moveTo(shrine.x-22, shrine.y+16); g.lineTo(shrine.x-20, shrine.y-25);
+    g.lineTo(shrine.x-9, shrine.y-11); g.lineTo(shrine.x, shrine.y-27);
+    g.lineTo(shrine.x+10, shrine.y-11); g.lineTo(shrine.x+20, shrine.y-25);
+    g.lineTo(shrine.x+22, shrine.y+16); g.closePath(); g.fill();
+    g.fillStyle = '#fff0c8'; g.fillRect(shrine.x-11, shrine.y-2, 7, 5);
+    g.fillRect(shrine.x+5, shrine.y-2, 7, 5);
+    g.fillStyle = '#c64b07'; g.fillRect(shrine.x-44, shrine.y+22, 88, 18);
+    text('SHRINE', shrine.x, shrine.y+56, 14, '#ffbb71');
+  }
+  function drawBoss() {
+    if (!boss) return;
+    const x = boss.x, y = boss.y;
+    crystal(x, y, 66, '#287ecc'); g.fillStyle = '#b2ebff';
+    g.beginPath(); g.moveTo(x-58,y-41); g.lineTo(x-81,y-102); g.lineTo(x-11,y-66); g.fill();
+    g.beginPath(); g.moveTo(x+58,y-41); g.lineTo(x+81,y-102); g.lineTo(x+11,y-66); g.fill();
+    g.fillStyle = '#e4ffff'; g.fillRect(x-31,y-11,18,9); g.fillRect(x+14,y-11,18,9);
+    text('ICE WOLF', x, y+95, 17);
+    g.fillStyle = '#102b4d'; g.fillRect(90, 93, 360, 18);
+    g.fillStyle = '#3ed4ff'; g.fillRect(90, 93, 360 * boss.hp / boss.maxHp, 18);
+    g.strokeStyle = '#f3fdff'; g.strokeRect(90, 93, 360, 18);
+    text(`BOSS ${boss.hp}/100`, W/2, 85, 16);
+  }
+  function panel() {
+    g.fillStyle = 'rgba(0,12,30,.94)'; g.fillRect(30,300,W-60,360);
+    g.strokeStyle = '#66d9ff'; g.lineWidth = 2; g.strokeRect(30,300,W-60,360);
+  }
+  function wrappedText(value, y, size = 17) {
+    const words = value.split(' '), lines = [];
+    let line = '';
+    g.font = `bold ${size}px Arial, sans-serif`;
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && g.measureText(candidate).width > W - 110) {
+        lines.push(line); line = word;
+      } else line = candidate;
+    }
+    if (line) lines.push(line);
+    lines.forEach((s,i) => text(s,W/2,y+i*28,size,'#e0f4ff'));
+  }
+  function drawLevelIntro() {
+    const info = LEVELS[level];
+    panel();
+    text(`LEVEL ${level+1} OF ${LEVELS.length+1}`,W/2,350,20,'#8bdfff');
+    // Fit the longest names without spilling outside the panel.
+    let size = 20;
+    do { g.font = `bold ${size}px Arial, sans-serif`; if (g.measureText(info.name).width <= W-95) break; size--; } while (size > 13);
+    text(info.name,W/2,405,size,'#ffb347');
+    wrappedText(info.theme,470);
+    text('PRESS ENTER TO BEGIN',W/2,610,22,'#ffd166');
+  }
+  function drawBossIntro() {
+    panel(); text('FINAL LEVEL',W/2,365,24,'#8bdfff');
+    text('THE ICE WOLF',W/2,430,36);
+    text('Face the ancient ruler of winter',W/2,490,19,'#c9eaff');
+    text('Defeat the Ice Wolf to save the shrine!',W/2,530,17,'#ffb347');
+    text('PRESS ENTER TO BEGIN',W/2,605,22,'#ffd166');
+  }
+  function overlay() {
+    panel();
+    if (mode === 'menu') {
+      text('FIRE FOX',W/2,372,36,'#ffa64b'); text('VS ICE WOLF',W/2,412,32,'#a5eaff');
+      text('FROZEN SIEGE',W/2,447,20);
+      text(`${LEVELS.length+1} LEVELS · FINAL BOSS`,W/2,494,17,'#d7eeff');
+      text('ARROW KEYS: MOVE AIM',W/2,532,18);
+      text('SPACE: HOLD TO SHOOT',W/2,561,18);
+      text('PRESS ENTER TO START',W/2,602,21,'#ffc078');
+    } else if (mode === 'paused') {
+      text('PAUSED',W/2,433,45,'#bdeafc'); text('PRESS P TO RESUME',W/2,510,22);
+    } else {
+      text(mode === 'win' ? 'VICTORY!' : 'GAME OVER', W/2,425,43, mode === 'win' ? '#90ffb2' : '#ff9c87');
+      text(mode === 'win' ? 'THE ICE WOLF IS DEFEATED' : 'THE SHRINE HAS FALLEN',W/2,480,19);
+      text(`FINAL SCORE: ${score}`,W/2,526,24,'#ffd58b');
+      text('PRESS ENTER TO PLAY AGAIN',W/2,582,20);
+    }
+  }
+  function draw() {
+    background();
+    g.fillStyle = 'rgba(5,12,26,.77)'; g.fillRect(0,0,W,66);
+    text(`LEVEL ${level === LEVELS.length ? 'BOSS' : `${level+1}/${LEVELS.length+1}`}`,18,28,19,'#c8efff','left');
+    text(`SCORE ${score}`,W-18,28,19,'#ffc078','right');
+    text(`LIVES ${'♥'.repeat(lives)}`,18,54,17,'#ff9695','left');
+    if (level < LEVELS.length && mode !== 'menu') {
+      text(`WAVE ${wave}/${difficulty(level,Math.max(1,wave)).waves}`,W-18,54,16,'#d8faff','right');
+    }
+    for (const e of enemies) {
+      crystal(e.x,e.y,e.radius,e.hp===e.maxHp?'#0089d9':'#7acef3');
+      text(String(e.hp),e.x,e.y+6,18);
+    }
+    drawBoss();
+    for (const h of hazards) crystal(h.x,h.y,13,'#9ee5ff');
+    for (const s of shots) {
+      g.beginPath(); g.arc(s.x,s.y,s.radius,0,Math.PI*2);
+      g.fillStyle='#ffa12a';g.fill();g.strokeStyle='#ffe8a3';g.lineWidth=2;g.stroke();
+    }
+    drawFox();
+    if (mode === 'playing' || mode === 'paused') {
+      g.strokeStyle='rgba(255,220,147,.75)';g.lineWidth=2;g.setLineDash([7,10]);
+      g.beginPath();g.moveTo(shrine.x,shrine.y-18);g.lineTo(aim.x,aim.y);g.stroke();g.setLineDash([]);
+      g.strokeStyle='#ffd77d';g.lineWidth=2;g.beginPath();g.arc(aim.x,aim.y,16,0,Math.PI*2);g.stroke();
+      g.beginPath();g.moveTo(aim.x-25,aim.y);g.lineTo(aim.x-9,aim.y);
+      g.moveTo(aim.x+9,aim.y);g.lineTo(aim.x+25,aim.y);
+      g.moveTo(aim.x,aim.y-25);g.lineTo(aim.x,aim.y-9);
+      g.moveTo(aim.x,aim.y+9);g.lineTo(aim.x,aim.y+25);g.stroke();
+    }
+    if (mode === 'playing' && notice && clock < noticeUntil) {
+      g.fillStyle='rgba(0,14,30,.73)';g.fillRect(40,420,W-80,56);
+      text(notice,W/2,455,19,'#fef1cb');
+    }
+    if (mode === 'intro') drawLevelIntro();
+    else if (mode === 'bossIntro') drawBossIntro();
+    else if (mode !== 'playing') overlay();
+  }
+  function frame(now) {
+    const dt = last ? Math.min((now-last)/1000,0.04) : 0;
+    last = now;
+    update(dt);draw();requestAnimationFrame(frame);
+  }
+  window.addEventListener('keydown', e => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+    if (e.repeat && (e.code === 'Enter' || e.code === 'KeyP')) return;
+    if (e.code === 'Enter') {
+      if (['menu','win','gameover'].includes(mode)) reset();
+      else if (mode === 'intro' || mode === 'bossIntro') {
+        mode = 'playing';shootCooldown = 0; keys.delete('Space');
+      }
+    } else if (e.code === 'KeyP') {
+      if (mode === 'playing') { mode = 'paused'; keys.clear(); }
+      else if (mode === 'paused') { mode = 'playing'; keys.clear(); }
+    }
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code) && mode === 'playing') keys.add(e.code);
+  });
+  window.addEventListener('keyup', e => keys.delete(e.code));
+  window.addEventListener('blur', () => { keys.clear(); if (mode === 'playing') mode = 'paused'; });
+  requestAnimationFrame(frame);
+})();
